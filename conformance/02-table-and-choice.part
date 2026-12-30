@@ -1,0 +1,24 @@
+// expect: ok
+// status: today
+// rule: measures follow the selected size
+part "Table and choice" {
+  param {
+    rows size (DN, d, da, l) = [15, 10, 18, 30], [20, 12.5, 22, 35]
+    field dn: choice(size.DN) = 20 "Nominal size"
+    table z = size[DN: dn]
+    let d = z.d
+    let da = z.da
+    let l = z.l
+  }
+  shape {
+    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
+  }
+  dim {
+    point A = [da/2, 0]
+    point B = [da/2, l]
+    point I = [d/2, l]
+    dim l: A to B below
+    dim da: dia B right
+    dim d: dia I left
+  }
+}

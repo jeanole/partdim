@@ -1,0 +1,25 @@
+// expect: error D09
+// status: proposed
+// message: the shape has sizes no dimension gives: diameter 26, position z = 12
+// today: accepted
+part "Undetermined size" {
+  param {
+    let d = 10
+    let da = 18
+    let db = 26
+    let b = 12
+    let l = 30
+  }
+  shape {
+    form "Stepped ring" = [[d/2, 0], [db/2, 0], [db/2, b], [da/2, b], [da/2, l], [d/2, l]]
+  }
+  dim {
+    point A = [db/2, 0]
+    point S = [db/2, b]
+    point B = [da/2, l]
+    point I = [d/2, l]
+    dim l: A to B below
+    dim da: dia B right
+    dim d: dia I right
+  }
+}

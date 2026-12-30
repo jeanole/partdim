@@ -1,0 +1,27 @@
+// expect: error D12
+// status: proposed
+// message: dimension "b" is 1.25 but prints as 1.2; add digits 2
+// today: accepted
+part "Rounded away" {
+  param {
+    let d = 10
+    let da = 18
+    let db = 26
+    let b = 1.25
+    let l = 30
+  }
+  shape {
+    form "Stepped ring" = [[d/2, 0], [db/2, 0], [db/2, b], [da/2, b], [da/2, l], [d/2, l]]
+  }
+  dim {
+    point A = [db/2, 0]
+    point S = [db/2, b]
+    point B = [da/2, l]
+    point I = [d/2, l]
+    dim l: A to B below
+    dim b: A to S above
+    dim db: dia A left
+    dim da: dia B right
+    dim d: dia I right
+  }
+}

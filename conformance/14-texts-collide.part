@@ -1,0 +1,22 @@
+// expect: finding D05
+// status: today
+// needs: host
+// message: „d“ trifft „linie da“
+part "Texts collide" {
+  param {
+    let d = 10
+    let da = 18
+    let l = 30
+  }
+  shape {
+    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
+  }
+  dim {
+    point A = [da/2, 0]
+    point B = [da/2, l]
+    point I = [d/2, l]
+    dim d: dia I right "%%c{d:g} +0.1/-0.2"
+    dim da: dia B right
+    dim l: A to B below
+  }
+}

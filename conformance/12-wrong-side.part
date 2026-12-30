@@ -1,0 +1,19 @@
+// expect: error D03
+// status: today
+// message: ist nicht zu lesen
+part "Wrong side" {
+  param {
+    let d = 10
+    let da = 18
+    let l = 30
+  }
+  shape {
+    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
+  }
+  dim {
+    point A = [da/2, 0]
+    point B = [da/2, l]
+    point I = [d/2, l]
+    dim l: A to B left
+  }
+}
