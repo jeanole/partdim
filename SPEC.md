@@ -223,9 +223,9 @@ draft; verify every line against the current text before a release.
 | Surface texture symbols: ISO 1302 replaced by ISO 21920-1 | – | medium |
 | Decimal comma on drawings (today a point is printed) | ISO 129-1 | low |
 
-Today's view is drawn from the outline of both halves. It is neither a full section
-(no hatching, no visible edges across the bore) nor an outside view. That is a
-convention of the renderer, not a rule of a standard.
+A part with a bore is drawn as a full section: the cut faces hatched, behind them the
+visible edges of the bore at its end faces and shoulders. A solid part is drawn from
+outside, unhatched. Edges and hatching follow from the form; the text states neither.
 
 ## 8. Conformance
 
