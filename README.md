@@ -133,3 +133,7 @@ python conformance/run.py
 Partdown is a language by Anthropic; [PartUp](https://github.com/pzfreo/partup)
 is an independent implementation of it. PartDim borrows their style and is not
 affiliated with either.
+
+## Licence
+
+Apache-2.0, see [`LICENSE`](LICENSE).

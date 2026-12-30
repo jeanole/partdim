@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "partdim"
 version = "0.1.0"
 description = "What the drawing of a parametric part shows, as text"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 # from its repository: the name on PyPI is not ours
 dependencies = ["partparam @ git+https://github.com/jeanole/partparam@f45f75f8d75092e2fa5153d59b41853798a5cae6"]
 
