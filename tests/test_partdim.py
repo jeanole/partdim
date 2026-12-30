@@ -6,13 +6,14 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
 import partdim
 import partdim_cli
 from partdim import TeilFehler, TextFehler
-from partdim_partdown import values
+from partdim_partdown import MAX_TEXT, values
 
 HERE = pathlib.Path(__file__).parent.parent
 EXAMPLES = HERE / "examples"
@@ -46,6 +47,15 @@ def test_a_wrong_text_names_its_line():
 def test_a_name_must_measure_its_value():
     with pytest.raises(TextFehler, match="misst 45, der Wert ist 36"):
         partdim.lesen(BUSH.replace("dim da: dia B", "dim da: dia A"), NUMBERS)
+
+
+@pytest.mark.parametrize("value", [
+    float("nan"), float("inf"), "30", "", True, None, [30], 10**400])
+def test_a_dimension_cannot_measure_what_is_no_number(value):
+    text = "partdim 0.1\npoint A = [5, 0]\npoint B = [5, 30]\n"
+    with pytest.raises(TextFehler, match="Zeile 4: das Maß „l“ .*keine Zahl"):
+        partdim.lesen(text + "dim l: A to B below", {"l": value})
+    assert partdim.lesen(text + "dim x: A to B below", {"l": value}).masse
 
 
 @pytest.mark.parametrize("first", ["", "partdim 9.0\n", "partdown 2\n",
@@ -107,6 +117,58 @@ def test_the_values_of_the_part():
     ("1.5707963267948966 rad", 90)])
 def test_a_binding_reads_as_partdown_reads_it(text, value):
     assert part(f"let a = {text}")[0]["a"] == pytest.approx(value)
+
+
+@pytest.mark.parametrize("text", [
+    "let a = 1 inch", "let a = 1inch", "let a = 1 in", "let a = 1 ft * 2",
+    "let a = 1 inch let b = 2", "let a = 2 + 1 inch", "let a = (2) inch",
+    "let a = min(1 inch, 2)", "let a = [1 inch, 2]", "let a = 1 Mm",
+    "param a: length = 1 inch", "param a: length = 1 in 0 inch..2",
+    "param a: length = 1 in 0..2 inch", "let a = 1 mm mm", "let a = (2) mm",
+    "let a = 1\n mm"])
+def test_an_unknown_unit_is_refused(text):
+    with pytest.raises(TextFehler, match="Zeile [34]: .*Einheit"):
+        part(text)
+
+
+@pytest.mark.parametrize("text, value", [
+    ("1 g", 1), ("1 kg", 1000), ("4 g = tube([1, 2])", 4),
+    ("4 cut = tube([1, 2])", 4), ("4 material \"steel\"", 4),
+    ("4 sketch s on xy { }", 4), ("4\n mass 5 kg", 4), ("4 // inch", 4),
+    ("4 param b: length = 1 in 0..2", 4)])
+def test_what_follows_a_number_is_not_always_a_unit(text, value):
+    assert part(f"let a = {text}")[0]["a"] == value
+
+
+def long_part(statement, size):
+    return "\n".join(statement.format(i) for i in
+                     range(size // len(statement)))
+
+
+@pytest.mark.parametrize("statement", [
+    "let a{} = 1", "x{} = tube([1, 2], [3, 4])", "// {}"])
+def test_reading_time_grows_with_the_length(statement):
+    def seconds(size):
+        text, best = long_part(statement, size), 1e9
+        for _ in range(3):
+            start = time.process_time()
+            part(text)
+            best = min(best, time.process_time() - start)
+        return best
+    # eight times the text: linear is 8, quadratic 64
+    assert seconds(200_000) < 24 * max(seconds(25_000), 1e-3)
+
+
+def test_a_part_has_a_largest_size():
+    text = 'partdown 2 part "P" { let a = 1 }'
+    assert values(text.ljust(MAX_TEXT))[0] == {"a": 1}
+    with pytest.raises(TextFehler, match="mehr als 500000 Zeichen"):
+        values(text.ljust(MAX_TEXT + 1))
+
+
+def test_a_string_without_an_end_is_refused():
+    with pytest.raises(TextFehler, match="Zeile 4: .*hört nicht auf"):
+        part('let a = 1\nmaterial "steel\n')
 
 
 def test_what_stands_inside_a_feature_is_not_a_value():
@@ -177,7 +239,11 @@ def test_the_command_gives_data_or_the_reason(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("text", [
-    "[]", "{", '{"d": 1}', '{"values": {"d": [1]}}', '{"values": 1}'])
+    "[]", "{", '{"d": 1}', '{"values": {"d": [1]}}', '{"values": 1}',
+    '{"values": {"d": NaN}}', '{"values": {"d": 1e999}}', "[" * 200_000,
+    '{"values": {"d": ' + "[" * 200_000 + "]" * 200_000 + "}}",
+    '{"points": {"P": ' + "[" * 900 + "]" * 900 + "}}",
+    '{"points": {"P": 1}}'])
 def test_wrong_json_is_refused(tmp_path, capsys, text):
     f = tmp_path / "a.json"
     f.write_text(text)
@@ -208,7 +274,8 @@ PAGES = [HERE / "README.md", HERE / "SPEC.md", *(HERE / "docs").glob("*.md")]
 BLOCKS = [(p, m[1], m[2]) for p in PAGES for m in
           re.finditer(r"^```(\w*)\n(.*?)^```$", p.read_text("utf-8"),
                       re.M | re.S)]
-PARTS = sorted(HERE.rglob("*.part"))
+REFUSED = sorted(HERE.glob("conformance/parts/refused/*.part"))
+PARTS = sorted(set(HERE.rglob("*.part")) - set(REFUSED))
 
 
 def test_every_partdim_block_in_the_pages_is_an_example():
@@ -240,6 +307,14 @@ def test_partup_accepts_and_builds_every_part(path, tmp_path):
                     ["build", str(path), "-o", str(tmp_path / "x.step")]):
         r = subprocess.run([exe, *command], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.parametrize("path", REFUSED, ids=lambda p: p.name)
+def test_partup_refuses_what_the_reader_refuses(path):
+    r = subprocess.run([partup(), "check", str(path)], capture_output=True)
+    assert r.returncode != 0
+    with pytest.raises(TextFehler):
+        values(path.read_text("utf-8"))
 
 
 @pytest.mark.parametrize("path", PARTS,

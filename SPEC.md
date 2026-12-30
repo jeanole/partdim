@@ -51,19 +51,24 @@ The command `partdim` reads a Partdown 2 part to this extent:
 - `param` with its default and range; another value may be given from outside, inside
   the range;
 - `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad,
-  `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max round
-  floor`;
+  g, kg, `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max
+  round floor`;
 - `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")`.
 
 Everything else is passed over. A `let` that is no such number is unread: a statement
 that uses its name is an error, and a dimension of its name is a warning, because it
 could not be compared. Other tolerances are a warning. The part is not checked.
 
+Two things are refused all the same: a word in the place of a unit that is none in
+Partdown 2 (`1 inch`), which would otherwise be read as a bare number, and a part of
+more than 500 000 characters. Masses are in grams.
+
 ### 2.2 Values as JSON
 
 An object with `values`, and optionally `points` and `tolerances`, each an object by
 name. A point is `[r, z]`. A tolerance is `{"fit": "H7"}` or
-`{"plus": 0.2, "minus": 0.1}` for +0.2 and −0.1.
+`{"plus": 0.2, "minus": 0.1}` for +0.2 and −0.1. `NaN`, an infinite number, a value
+that is itself a list or an object, and a file nested too deeply to read are refused.
 
 ### 2.3 Result
 
@@ -204,7 +209,7 @@ says whether the interpreter does so now. Messages of today are quoted as they a
 
 | Id | Rule | Checked | Message |
 |---|---|---|---|
-| D01 | A dimension named like a numeric value measures that value (±0.01, more at an angle with very short legs) | yes | `das Maß „l“ misst 29, der Wert ist 30` |
+| D01 | A dimension named like a value measures that value (±0.01, more at an angle with very short legs); a value that is no finite number, such as the text `"30"`, is an error | yes | `das Maß „l“ misst 29, der Wert ist 30` |
 | D02 | Every point used is declared above | yes, active statements only | `kein Punkt „Q“` |
 | D03 | Every statement matches the grammar | yes | `„dim l: A to B left“ ist nicht zu lesen` |
 | D04 | The file holds only PartDim statements | yes | `„let“ ist keine Anweisung von PartDim` |

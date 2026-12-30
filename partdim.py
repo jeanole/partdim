@@ -14,8 +14,9 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from partdim_expr import (NAME, TeilFehler, TextFehler, Werte, bedingt,
-                          einsetzen, lies, punkt, rechne, zahl, zeilen)
+from partdim_expr import (MAX_ZAHL, NAME, TeilFehler, TextFehler, Werte,
+                          bedingt, einsetzen, lies, punkt, rechne, zahl,
+                          zeilen)
 
 VERSION = "0.1"             # der Sprache, steht in der ersten Zeile
 
@@ -82,16 +83,21 @@ def _mass(b, m) -> dict:
             or out["wert"] > 180 - KLEINSTES):
         raise TextFehler(f"das Maß „{name}“ misst nichts: seine Punkte "
                          "liegen aufeinander oder auf einer Linie")
-    soll = b.werte.get(name)
     # gerundete Stationen (ein Kegel auf 0,001 mm): an einem kurzen
     # Schenkel dreht das den Winkel um mehr als 0,01°
     spiel = 0.01
     if ecke:
         spiel = max(spiel, math.degrees(0.002 / max(
             min(math.dist(o, u), math.dist(o, v)), 0.002)))
-    if isinstance(soll, (int, float)) and abs(soll - out["wert"]) > spiel:
-        raise TextFehler(f"das Maß „{name}“ misst {out['wert']:g}, der Wert "
-                         f"ist {soll:g}")
+    if name in b.werte:
+        soll = b.werte[name]
+        if isinstance(soll, bool) or not isinstance(soll, (int, float)) \
+                or not abs(soll) <= MAX_ZAHL:       # auch nicht nan
+            raise TextFehler(f"das Maß „{name}“ misst {out['wert']:g}, der "
+                             f"Wert {str(soll)[:40]!r} ist keine Zahl")
+        if abs(soll - out["wert"]) > spiel:
+            raise TextFehler(f"das Maß „{name}“ misst {out['wert']:g}, der "
+                             f"Wert ist {soll:g}")
     return {"name": name, "text": einsetzen(text, b.werte) if text else "",
             **out}
 

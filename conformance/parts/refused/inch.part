@@ -1,0 +1,8 @@
+partdown 2
+part "Ring" {
+  param l: length = 30
+  let da = 1 inch
+
+  sketch plan on xy { p = circle(d: da) }
+  ring = extrude(plan, l)
+}

@@ -1,0 +1,10 @@
+// expect: error
+// status: today
+// message: „inch“ ist keine Einheit von Partdown 2
+// part: refused/inch.part
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+dim l: A to B below
+dim da: dia B right

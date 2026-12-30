@@ -113,9 +113,9 @@ solid.
 Early draft, version 0.1. The language may still change.
 
 - **Works:** turned parts, one view along the axis; everything in the table
-  above. `conformance/` holds 23 cases an interpreter has to meet.
+  above. `conformance/` holds 27 cases an interpreter has to meet.
   Two of them need a program that knows the solid or draws; `run.py` runs the
-  other 21 here.
+  other 25 here.
 - **Specified, not built:** radii, chamfers, hole patterns, reference
   dimensions, number of decimals, surface finish, further views, and the check
   that every size is given exactly once. `SPEC.md` marks each of them

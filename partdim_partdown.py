@@ -5,7 +5,8 @@ This is not a Partdown compiler. It takes the statements ``param``, ``let`` and
 ``tolerance`` that stand directly in the part and passes over everything else:
 the solid is not built and the file is not checked. A ``let`` that is no plain
 number (a list, a formula, a member such as ``anchor.z``) is remembered as
-unread, and using it is an error. Lengths in mm, angles in degrees.
+unread, and using it is an error. Lengths in mm, angles in degrees, masses in
+grams. A word that stands where a unit would and is none is an error.
 """
 from __future__ import annotations
 
@@ -14,13 +15,20 @@ import re
 
 from partdim_expr import FUNKTIONEN, TeilFehler, TextFehler, Werte, rechne
 
+MAX_TEXT = 500_000          # characters of a part
+
 TOKEN = re.compile(r"""\s+|//[^\n]*
     |(?P<string>"(?:\\.|[^"\\\n])*")
+    |(?P<open>")
     |(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)
     |(?P<name>[A-Za-z_]\w*)
     |(?P<sign>\.\.|.)""", re.X)
 UNITS = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "deg": 1.0,
-         "rad": math.degrees(1)}
+         "rad": math.degrees(1), "g": 1.0, "kg": 1000.0}
+# what begins a statement of a part, beside ``NAME = …``
+STATEMENTS = {"param", "let", "sketch", "frame", "use", "check", "datum",
+              "tolerance", "material", "planned", "com", "mass", "color",
+              "designation", "bought", "made", "or"}
 FUNCTIONS = {k: FUNKTIONEN[k] for k in
              ("sin", "cos", "tan", "atan", "sqrt", "abs", "min", "max",
               "round")} | {
@@ -32,9 +40,17 @@ FUNCTIONS = {k: FUNKTIONEN[k] for k in
 
 class _Reader:
     def __init__(self, text: str):
-        self.tokens = [(m.lastgroup, m[0], text.count("\n", 0, m.start()) + 1)
-                       for m in TOKEN.finditer(text) if m.lastgroup]
-        self.i = 0
+        if len(text) > MAX_TEXT:
+            raise TextFehler(f"das Teil hat mehr als {MAX_TEXT} Zeichen")
+        self.tokens, self.i, line = [], 0, 1
+        for m in TOKEN.finditer(text):
+            if m.lastgroup == "open":
+                raise TextFehler(f"Teil, Zeile {line}: der Text in "
+                                 "Anführungszeichen hört nicht auf")
+            if m.lastgroup:
+                self.tokens.append((m.lastgroup, m[0], line))
+            else:
+                line += m[0].count("\n")
 
     def peek(self, n=0):
         """``(kind, text)`` of a token ahead."""
@@ -59,25 +75,52 @@ class _Reader:
         self.i += 1
         return text
 
-    def expression(self) -> tuple:
+    def unit(self) -> bool:
+        """Whether the word ahead is a unit of the number just read: on its
+        line, and not the name of what comes next (``4 g = tube(…)``)."""
+        return (self.peek()[1] in UNITS and self.same_line()
+                and self.peek(1)[1] not in ("=", ":", "("))
+
+    def same_line(self) -> bool:
+        return self.tokens[self.i][2] == self.tokens[self.i - 1][2]
+
+    def no_unit(self, ends=()):
+        """An error where the word behind an operand is neither a unit in its
+        place nor the beginning of what comes next."""
+        kind, word = self.peek()
+        if kind != "name" or word in ends or word in STATEMENTS \
+                or self.peek(1)[1] in ("=", ":", "("):
+            return
+        if word in UNITS:
+            raise TextFehler(f"Teil, Zeile {self.line()}: die Einheit "
+                             f"„{word}“ steht nicht direkt hinter einer Zahl")
+        if self.same_line():
+            raise TextFehler(f"Teil, Zeile {self.line()}: „{word}“ ist keine "
+                             f"Einheit von Partdown 2: {', '.join(UNITS)}")
+
+    def expression(self, ends=()) -> tuple:
         """``(expression, None)``, or ``(None, reason)`` where it holds more
         than numbers. Partdown does not end a statement with its line: an
-        expression ends where one operand follows another."""
+        expression ends where one operand follows another. ``ends`` are words
+        that may stand behind it."""
         out, shown, reason, depth, operand = [], [], None, 0, False
         while True:
             kind, text = self.peek()
             starts = kind in ("name", "number", "string")
             if kind == "end" or not depth and (
                     text in ("}", ")", ",", "..") or operand and starts):
+                if operand and not reason:
+                    self.no_unit(ends)
                 break
             self.i += 1
             shown.append(text)
             depth += (text in ("(", "[")) - (text in (")", "]"))
             if kind == "number":
-                unit = UNITS.get(self.peek()[1])
-                if unit and self.peek(1)[1] != "=":
+                if self.unit():
                     shown.append(self.next()[1])
-                    text = f"({text}*{unit!r})"
+                    text = f"({text}*{UNITS[shown[-1]]!r})"
+                if depth:
+                    self.no_unit()
             elif kind == "string" or kind == "sign" and text not in "+-*/(),":
                 reason = True
             out.append(text)
@@ -86,10 +129,10 @@ class _Reader:
             return None, "".join(shown)[:40]
         return " ".join(out), None
 
-    def number(self, values):
+    def number(self, values, ends=()):
         """The value of the expression ahead; an error where it has none."""
         line = self.line()
-        text, reason = self.expression()
+        text, reason = self.expression(ends)
         try:
             if text is None:
                 raise TextFehler(f"„{reason}“ ist keine Zahl")
@@ -98,10 +141,22 @@ class _Reader:
             raise TextFehler(f"Teil, Zeile {line}: {e}") from None
 
 
-def _number(text: str, values: dict):
-    names = Werte({"pi": math.pi, **values})
-    names.ungelesen = values.ungelesen
-    x = rechne(text, names, FUNCTIONS)
+class _Names:
+    """The values read so far, and ``pi`` unless the part names one so. A view:
+    a copy for every binding would make a long part quadratic."""
+
+    def __init__(self, values: Werte):
+        self.values, self.ungelesen = values, values.ungelesen
+
+    def __contains__(self, name):
+        return name in self.values or name == "pi"
+
+    def __getitem__(self, name):
+        return self.values[name] if name in self.values else math.pi
+
+
+def _number(text: str, values: Werte):
+    x = rechne(text, _Names(values), FUNCTIONS)
     if isinstance(x, bool) or not isinstance(x, (int, float)):
         raise TextFehler(f"„{text}“ ist keine Zahl")
     return x
@@ -159,7 +214,7 @@ def _param(r: _Reader, out: dict, given: dict) -> tuple:
     r.want(":")
     kind = r.want("length", "angle", "count", "ratio")
     r.want("=")
-    value, low, high = r.number(out), None, None
+    value, low, high = r.number(out, ("in",)), None, None
     if r.peek()[1] == "in":
         r.next()
         low = r.number(out)

@@ -58,7 +58,8 @@ from the one given with `--part`:
   `let` bindings, and its size fits. Nothing else is looked at, and the part is
   not checked; that is the job of a Partdown program. A binding that is not a
   plain number (a list, a formula, a member of something else) is passed over.
-  Using it is an error that says so.
+  Using it is an error that says so. A unit Partdown 2 does not have (`1 inch`)
+  is an error, too, and so is a part of more than 500 000 characters.
 - **`NAME.json`**, for values from anywhere else. They may also be texts or `true`
   and `false`. `points` and `tolerances` may be left out:
 
@@ -91,8 +92,9 @@ name exists, the dimension has to measure it, to 0.01:
 Zeile 8: das Maß „l“ misst 29, der Wert ist 30
 ```
 
-A dimension with a name of its own is measured and printed without that check.
-Names count once per drawing; upper and lower case are the same.
+A value that is no finite number, such as the text `"30"`, cannot be measured and
+is refused as well. A dimension with a name of its own is measured and printed
+without that check. Names count once per drawing; upper and lower case are the same.
 
 ### Lengths
 
@@ -261,7 +263,8 @@ A text is refused, with the number of the line, if
 - a statement cannot be read or is not one of PartDim,
 - a name is unknown,
 - a dimension uses an unknown point,
-- a dimension does not measure the value it is named after,
+- a dimension does not measure the value it is named after, or that value is no
+  number,
 - two points or two dimensions that apply have the same name,
 - a dimension measures nothing: its points coincide or lie on one line,
 - a placeholder in a text is wrong.

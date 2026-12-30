@@ -1,0 +1,10 @@
+// expect: error
+// status: today
+// message: „l“ ist keine endliche Zahl
+// part: refused/nan.json
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+dim l: A to B below
+dim da: dia B right

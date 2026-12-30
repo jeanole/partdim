@@ -4,6 +4,7 @@ or ``FILE.json``. Exit code 0, or 1 with the reason on stderr.
 """
 import argparse
 import json
+import math
 import pathlib
 import sys
 
@@ -41,6 +42,8 @@ def read_part(path: pathlib.Path, overrides: dict) -> tuple:
         d = json.loads(text)
     except ValueError as e:
         raise TextFehler(f"{path.name}: {e}") from None
+    except RecursionError:
+        raise TextFehler(f"{path.name}: zu tief verschachtelt") from None
     known = ("values", "points", "tolerances")
     if not isinstance(d, dict) or set(d) - set(known) or not all(
             isinstance(x, dict) for x in d.values()):
@@ -52,6 +55,13 @@ def read_part(path: pathlib.Path, overrides: dict) -> tuple:
     for name, x in values.items():
         if isinstance(x, (list, dict)):
             raise TextFehler(f"{path.name}: „{name}“ ist kein einzelner Wert")
+        if isinstance(x, float) and not math.isfinite(x):
+            raise TextFehler(f"{path.name}: „{name}“ ist keine endliche Zahl")
+    for name, p in points.items():
+        if not isinstance(p, list) or any(
+                isinstance(x, (list, dict)) for x in p):
+            raise TextFehler(f"{path.name}: der Punkt „{name}“ ist nicht "
+                             "[r, z] aus zwei Zahlen")
     return Werte({**values, **overrides}), points, tolerances, []
 
 

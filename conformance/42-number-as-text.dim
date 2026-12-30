@@ -1,0 +1,10 @@
+// expect: error D01
+// status: today
+// message: der Wert '30' ist keine Zahl
+// part: refused/number-as-text.json
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, 30]
+dim l: A to B below
+dim da: dia B right
