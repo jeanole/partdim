@@ -1,0 +1,10 @@
+partdown 2
+part "Ring" {
+  param d: length = 10
+  param da: length = 18
+  param l: length = 30
+
+  sketch disc on xy { c = circle(d: da) }
+  ring = extrude(disc, l)
+  bore = hole(ring.top, at: [[0, 0]], d: d)
+}

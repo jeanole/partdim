@@ -9,14 +9,13 @@ description = "What the drawing of a parametric part shows, as text"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-# from its repository: the name on PyPI is not ours
-dependencies = ["partparam @ git+https://github.com/jeanole/partparam@f45f75f8d75092e2fa5153d59b41853798a5cae6"]
+dependencies = []
 
 [project.scripts]
 partdim = "partdim_cli:main"
 
 [tool.setuptools]
-py-modules = ["partdim", "partdim_cli"]
+py-modules = ["partdim", "partdim_cli", "partdim_expr", "partdim_partdown"]
 
 [tool.pytest.ini_options]
-pythonpath = [".", "../partparam"]
+pythonpath = ["."]

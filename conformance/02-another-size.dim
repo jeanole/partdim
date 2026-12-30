@@ -1,0 +1,13 @@
+// expect: ok
+// status: today
+// rule: measures follow the selected size
+// part: ring.part
+// set: d=12.5 da=22 l=35
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+dim l: A to B below
+dim da: dia B right
+dim d: dia I left

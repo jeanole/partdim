@@ -1,0 +1,13 @@
+// expect: ok
+// status: today
+// rule: a name may repeat where only one of its statements applies
+// part: ring.part
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+dim l: A to B below
+dim d: dia I left
+dim da: dia B right when l > 20
+dim da: dia A right when not l > 20

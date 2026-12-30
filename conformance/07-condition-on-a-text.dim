@@ -1,0 +1,16 @@
+// expect: ok
+// status: today
+// rule: a condition may compare a text; a statement that does not apply may name a missing point
+// part: sleeve.json
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+point G = [d/2, l - t] when form == "blind"
+dim l: A to B below
+dim t: G to I above when form == "blind"
+dim d: dia I right
+dim da: dia B right
+note "Open at both ends" when form == "open"
+note "Bore {t:g} mm deep" when form == "blind"

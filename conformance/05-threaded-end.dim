@@ -1,0 +1,16 @@
+// expect: ok
+// status: today
+// rule: a designation replaces the number of a threaded diameter
+// part: thread.json
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+point T = [da/2, l - t]
+dim l: A to B below
+dim t: T to B above
+dim g: dia B right "{thread}"
+dim d: dia I left
+cross center at l/2 (dia: da + 6)
+note "Thread {thread}, {t:g} mm long"

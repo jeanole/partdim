@@ -9,19 +9,19 @@ a case in `conformance/`. **[proposed]** is not implemented; its syntax may chan
 
 ## 1. Scope
 
-A part text has three layers. Each knows only the ones before it.
+A PartDim text is a file of its own. It stands beside the file of the part, which is
+written in another language, for example Partdown.
 
-| Layer | Block | Turns | Into |
-|---|---|---|---|
-| PartParam | `param { … }` | inputs, tables, rules | values |
-| Shape | `shape { … }` | values | a body (can be written as Partdown) |
-| **PartDim** | `dim { … }` | values and shape | an annotated 2D drawing |
+| File | Holds |
+|---|---|
+| the part, e.g. `bush.part` | values and the solid |
+| **the drawing, `bush.dim`** | what an annotated 2D drawing of it shows |
 
-- PartDim never computes a new value and never changes the shape. A size that is
-  missing belongs in `param`, an edge that is missing in `shape`.
-- Partdown describes solids. Its `tolerance … = size(…, fit: "H7")` and `datum` put
-  semantic data on faces for STEP AP242; it has no drawing. The same statement in the
-  shape layer feeds the drawing, the 3D view and STEP.
+- PartDim never computes a new value and never changes the shape. A size or an edge
+  that is missing belongs in the part.
+- PartDim does not say how the values came about. It takes names with values (§2).
+- Partdown describes solids and has no drawing. PartDim adds nothing to a Partdown
+  file: the part stays as any Partdown program accepts it.
 - Out of scope: title block, sheet size, scale selection, parts list, hand edits.
   They belong to the sheet around the drawing.
 - Version 0.1 covers turned parts: one longitudinal view, axis horizontal.
@@ -32,35 +32,55 @@ What PartDim receives. Lengths in mm, angles in degrees.
 
 | Input | Form | Status |
 |---|---|---|
-| `values` | name → number, text, boolean, `none`, table row | today |
-| `profile` | closed half section, list of `(r, z)`, `r ≥ 0`, `z` along the axis | today |
-| `threads` | per end: inside/outside, `z`, direction, `depth`, `crest`, `root`, `taper`, `limit`, designation | today |
+| `values` | name → number, text, boolean or `none` | today |
+| `points` | name → `(r, z)`, already named by the part | today |
+| `tolerances` | name → a fit class, or upper and lower deviation | today |
+| `profile` | closed half section, list of `(r, z)`, `r ≥ 0`, `z` along the axis | today, drawing program |
+| `threads` | per end: inside/outside, `z`, direction, `depth`, `crest`, `root`, `taper`, `limit`, designation | today, drawing program |
 | `profile` arcs | `(r, z, bulge)`, bulge = tan(sweep / 4) | proposed |
 | `patterns` | id → count, pitch diameter, hole diameter, start angle, `z` from/to | proposed |
-| `points` | name → `(r, z)`, already named by the shape layer | today |
-| `tolerances` | name, kind (diameter or length), value, the faces it holds for, and a fit class, `±a` or upper and lower deviation | today |
 
-The shape layer writes a tolerance as Partdown does, on a named point instead of a face:
+The interpreter in this repository takes the first three. The profile and the threads
+matter to a program that draws or checks against the shape. Such a program also knows
+which faces a tolerance holds for, whether it is a diameter or a length, and its size.
 
-```
-tolerance d  = size(I, fit: "H7")
-tolerance da = size(B, plus: 0, minus: 0.1)
-tolerance l  = distance(A, B, plus: 0.2, minus: 0.2)     // not in Partdown
-```
+### 2.1 Values from a Partdown part
 
-What PartDim returns: the list of measures (name, kind, points, value, printed text),
-the lines across the axis, the note, and from them a drawing in which every
+The command `partdim` reads a Partdown 2 part to this extent:
+
+- `param` with its default and range; another value may be given from outside, inside
+  the range;
+- `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad,
+  `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max round
+  floor`;
+- `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")`.
+
+Everything else is passed over. A `let` that is no such number is unread: a statement
+that uses its name is an error, and a dimension of its name is a warning, because it
+could not be compared. Other tolerances are a warning. The part is not checked.
+
+### 2.2 Values as JSON
+
+An object with `values`, and optionally `points` and `tolerances`, each an object by
+name. A point is `[r, z]`. A tolerance is `{"fit": "H7"}` or
+`{"plus": 0.2, "minus": 0.1}` for +0.2 and −0.1.
+
+### 2.3 Result
+
+What PartDim returns: the list of measures (name, kind, points, value, printed text,
+tolerance), the lines across the axis, the note, and from them a drawing in which every
 annotation carries its name. Other tools refer to annotations by that name, so a name
-is a contract: renaming a dimension is a breaking change of the part text.
+is a contract: renaming a dimension is a breaking change of the text.
 
 ## 3. Grammar
 
-One statement per line. A line continues while a bracket is open or if it ends in `=`
-or `,`. `//` outside a string starts a comment. Productions marked `(* P *)` are
-proposed.
+The first line is the header. After it stands one statement per line. A line continues
+while a bracket is open or if it ends in `=` or `,`. `//` outside a string starts a
+comment. Productions marked `(* P *)` are proposed.
 
 ```ebnf
-block      = "dim" "{" { statement [ "when" expr ] } "}" ;
+file       = "partdim" version { statement [ "when" expr ] } ;
+version    = "0.1" ;
 statement  = point | dim | cross | note
            | given | finish | view ;                           (* P *)
 
@@ -87,11 +107,24 @@ view       = "view" name ":" ( "section" | "end" ( "up" | "down" ) )
 name       = letter { letter | digit | "_" } ;
 string     = '"' { character | "{" name [ ":" format ] "}" | "%%c" } '"' ;
 format     = [ "." ] [ digit ] ( "f" | "g" ) ;
-expr       = (* PartParam's expressions: arithmetic, comparison, and/or/not/in,
-                a if c else b, lists, fixed functions; no user calls *) ;
+expr       = either [ "if" either "else" expr ] ;
+either     = both { "or" both } ;
+both       = negation { "and" negation } ;
+negation   = "not" negation | comparison ;
+comparison = sum { ( "<" | "<=" | ">" | ">=" | "==" | "!=" | "in" | "not" "in" ) sum } ;
+sum        = product { ( "+" | "-" ) product } ;
+product    = factor { ( "*" | "/" ) factor } ;
+factor     = "-" factor | number | text | "true" | "false" | "none" | name
+           | function "(" [ expr { "," expr } ] ")"
+           | "[" [ expr { "," expr } ] "]" | "(" expr ")" ;
+function   = "sin" | "cos" | "tan" | "atan" | "sqrt" | "abs" | "min" | "max"
+           | "round" | "first" ;
+text       = '"' { character } '"' ;
 ```
 
-`letter` is `a`–`z`, `A`–`Z`. A point must be declared above the
+`letter` is `a`–`z`, `A`–`Z`. Angles are in degrees. `a < b < c` compares both pairs.
+`round(x, n)` keeps n decimals. `first(…)` is the first argument that is not `none`.
+A `name` in an expression is a value of the part. A point must be declared above the
 statement that uses it. The order of statements has no other meaning.
 
 ## 4. Statements
@@ -121,10 +154,11 @@ a value, `%%c` is ⌀.
 is read but its names are not looked up.
 
 **Tolerances** [today] are not written here. They belong to the part, not to one of its
-drawings, so the shape layer states them (§2) and the dimension of the same name prints
-them: `Ø20H7`, `30 ±0.2`, `40` with upper and lower deviation. A tolerance no dimension
+drawings. They come with the values (§2) and the dimension of the same name prints
+them: `Ø20 H7`, `30 ±0.2`, `40` with upper and lower deviation. A tolerance no dimension
 shows is a warning. A dimension without one prints none; which general tolerance
-applies is for the sheet to say.
+applies is for the sheet to say. Dimension and tolerance of one name must measure the
+same; only a program that knows the shape can check that (case `28`).
 
 **`ref`** [proposed] marks an auxiliary dimension. It prints in parentheses, carries
 no tolerance and does not count in D08 and D09.
@@ -173,7 +207,7 @@ says whether the interpreter does so now. Messages of today are quoted as they a
 | D01 | A dimension named like a numeric value measures that value (±0.01, more at an angle with very short legs) | yes | `das Maß „l“ misst 29, der Wert ist 30` |
 | D02 | Every point used is declared above | yes, active statements only | `kein Punkt „Q“` |
 | D03 | Every statement matches the grammar | yes | `„dim l: A to B left“ ist nicht zu lesen` |
-| D04 | `dim` holds only PartDim statements | yes | `„let“ gehört in den Block param { … }` |
+| D04 | The file holds only PartDim statements | yes | `„let“ ist keine Anweisung von PartDim` |
 | D05 | No text meets another text, the outline, the axis or a foreign dimension line | separate run over all choices | `„d“ trifft „linie da“` |
 | D06 | Among active statements each point and each dimension name occurs once, ignoring case | yes | `das Maß „l“ gibt es schon` |
 | D07 | A measure is not degenerate: length and diameter > 0, legs of an angle not collinear | yes | `das Maß „w“ misst nichts` |
@@ -184,8 +218,9 @@ says whether the interpreter does so now. Messages of today are quoted as they a
 | D12 | The printed number equals the value; rounding must be asked for with `digits` | no | `dimension "b" is 1.25 but prints as 1.2; add digits 2` |
 | D13 | Names are ASCII | yes | `„dim maß: …“ ist nicht zu lesen` |
 | D14 | A placeholder in a string is well formed | yes | `„{x:e}“ ist kein Platzhalter` |
+| D15 | The first line names the language and a version the interpreter knows | yes | `eine PartDim-Datei beginnt mit „partdim 0.1“` |
 
-D01 to D04, D06, D07, D13 and D14 are errors. D08 to D12 should start as warnings,
+D01 to D04, D06, D07 and D13 to D15 are errors. D08 to D12 should start as warnings,
 because existing texts were written without them. D05 is a finding per choice of
 inputs.
 
@@ -229,18 +264,22 @@ outside, unhatched. Edges and hatching follow from the form; the text states nei
 
 ## 8. Conformance
 
-`conformance/*.part` are complete part texts. The comment lines at the top say what must happen:
+`conformance/*.dim` are complete PartDim files. The part each one belongs to stands in
+`conformance/parts/`, as Partdown or as JSON values. The comment lines at the top say
+what must happen:
 
 ```
 // expect: ok | error <id> | finding <id>
 // status: today | proposed
 // message: …          part of the message
 // today: accepted | rejected | crash <type>     (only for proposed)
+// part: ring.part     the part in conformance/parts
+// set: l=35           other values for its inputs
 // needs: host         only a host that takes the shape or draws can tell
 ```
 
 `python conformance/run.py` runs them against the interpreter of this repository,
-which reads `param`, the points and `dim`, but neither takes the shape nor draws.
-`--host MODULE` runs all of them against a host that does both. For a proposed case it
-verifies that the interpreter still behaves as `today` says; when the rule is
+which reads the values, the points and the statements, but neither knows the shape nor
+draws. `--host MODULE` runs all of them against a host that does both. For a proposed
+case it verifies that the interpreter still behaves as `today` says; when the rule is
 implemented the case fails there and its header is changed to `status: today`.

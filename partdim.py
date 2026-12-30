@@ -1,20 +1,23 @@
 """PartDim: was die Zeichnung einer fertigen Form zeigt.
 
-Benannte Punkte, Maße, Linien quer zur Achse und der Hinweis des Blocks
-``dim { … }``. Gerechnet wird mit den Werten von PartParam; weder sie noch
-die Form werden geändert, und *wo* ein Maß steht, bestimmt der Zeichner.
+Benannte Punkte, Maße, Linien quer zur Achse und der Hinweis. Gerechnet
+wird mit Namen und Werten, die von außen kommen; weder sie noch die Form
+werden geändert, und *wo* ein Maß steht, bestimmt der Zeichner.
 
-:func:`lesen` macht aus einem Teiltext und den Eingaben die Maße als
-einfache Daten; ein Wirt mit eigenem Leser ruft :func:`anweisung` je Zeile.
+:func:`lesen` macht aus einer PartDim-Datei und den Werten des Teils die
+Maße als einfache Daten; ein Wirt mit eigenem Leser ruft :func:`anweisung`
+je Zeile.
 """
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 
-import partparam
-from partparam import (NAME, TextFehler, bedingt, einsetzen, lies, punkt,
-                       rechne, zahl)
+from partdim_expr import (NAME, TeilFehler, TextFehler, Werte, bedingt,
+                          einsetzen, lies, punkt, rechne, zahl, zeilen)
+
+VERSION = "0.1"             # der Sprache, steht in der ersten Zeile
 
 KLEINSTES = 1e-3            # mm, Grad
 
@@ -104,26 +107,61 @@ class Blatt:
     warnungen: list = field(default_factory=list)
 
 
-def lesen(quelle: str, eingaben: dict | None = None,
-          tabelle=partparam._keine_tabelle) -> Blatt:
-    """Der Teiltext mit diesen Eingaben: die Werte des Blocks ``param``, die
-    Punkte aus ``shape`` und ``dim``, die Maße, Linien und Hinweise. Die
-    Form selbst bleibt ungelesen -- sie gehört der Schicht dazwischen.
+def lesen(quelle: str, werte: dict | None = None, punkte: dict | None = None,
+          toleranzen: dict | None = None) -> Blatt:
+    """Eine PartDim-Datei mit den Werten des Teils: Punkte, Maße, Linien und
+    Hinweise.
+
+    ``werte``       Name -> Zahl, Text, wahr/falsch oder ``None``
+    ``punkte``      Name -> ``[r, z]``, die das Teil schon benennt
+    ``toleranzen``  Name -> ``{"fit": "H7"}`` oder ``{"plus": 0, "minus": 0.1}``;
+                    das Maß gleichen Namens trägt sie als ``toleranz``
     """
-    werte, warnungen = partparam.auswerten(quelle, eingaben, tabelle)
-    b, block = Blatt(werte=werte, warnungen=warnungen), None
-    for nr, zeile in list(partparam.zeilen(quelle))[1:]:
+    b = Blatt(werte=Werte() if werte is None else werte)
+    b.punkte = {n: punkt(list(p)) for n, p in (punkte or {}).items()}
+    alle = list(zeilen(quelle))
+    if not alle or alle[0][1] != f"partdim {VERSION}":
+        raise TextFehler(f"Zeile {alle[0][0] if alle else 1}: eine "
+                         f"PartDim-Datei beginnt mit „partdim {VERSION}“")
+    for nr, zeile in alle[1:]:
         wort, _, rest = zeile.partition(" ")
-        if zeile == "}" or rest == "{":
-            block = None if zeile == "}" else wort
-        elif block == "dim" or block == "shape" and wort == "point":
-            try:
-                if wort not in MUSTER:
-                    heim = ("gehört in den Block param { … }"
-                            if wort in partparam.MUSTER
-                            else "ist keine Anweisung")
-                    raise TextFehler(f"„{wort}“ {heim}")
-                anweisung(b, wort, rest)
-            except TextFehler as e:
-                raise TextFehler(f"Zeile {nr}: {e}") from None
+        try:
+            if wort not in MUSTER:
+                raise TextFehler(f"„{wort}“ ist keine Anweisung von PartDim: "
+                                 + ", ".join(MUSTER))
+            anweisung(b, wort, rest)
+        except TextFehler as e:
+            raise TextFehler(f"Zeile {nr}: {e}") from None
+    _toleranzen(b, toleranzen or {})
+    for m in b.masse:
+        if m["name"] in getattr(b.werte, "ungelesen", ()):
+            b.warnungen.append(
+                f"das Maß „{m['name']}“ ist nicht geprüft: der Wert ließ "
+                f"sich nicht lesen ({b.werte.ungelesen[m['name']]})")
     return b
+
+
+def _toleranzen(b: Blatt, toleranzen: dict) -> None:
+    """Jede Toleranz an das Maß ihres Namens; was keine Zeichnung zeigt,
+    sagt eine Warnung."""
+    masse = {m["name"].lower(): m for m in b.masse}
+    for name, t in toleranzen.items():
+        if not _ist_toleranz(t):
+            raise TeilFehler(f"die Toleranz „{name}“ ist weder eine Passung "
+                             "noch ein Paar aus plus und minus")
+        if name.lower() in masse:
+            masse[name.lower()]["toleranz"] = dict(t)
+        else:
+            b.warnungen.append(f"die Toleranz „{name}“ steht in keiner "
+                               "Zeichnung: kein Maß heißt so")
+
+
+def _ist_toleranz(t) -> bool:
+    if not isinstance(t, dict):
+        return False
+    if set(t) == {"fit"}:
+        return isinstance(t["fit"], str) and bool(re.fullmatch(
+            r"([A-Z]{1,2}|[a-z]{1,2})([1-9]|1[0-8])", t["fit"]))
+    return set(t) == {"plus", "minus"} and all(
+        isinstance(x, (int, float)) and not isinstance(x, bool)
+        and math.isfinite(x) for x in t.values()) and t["plus"] > -t["minus"]

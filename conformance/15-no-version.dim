@@ -1,0 +1,7 @@
+// expect: error D15
+// status: today
+// message: beginnt mit „partdim 0.1“
+// part: ring.part
+point A = [da/2, 0]
+point B = [da/2, l]
+dim l: A to B below

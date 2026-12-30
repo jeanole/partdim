@@ -1,0 +1,13 @@
+// expect: ok
+// status: today
+// rule: every size once, nothing twice
+// part: ring.part
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+dim l: A to B below
+dim da: dia B right
+dim d: dia I left
+note "Ring %%c{da:g} / %%c{d:g} x {l:g} mm"

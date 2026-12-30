@@ -1,0 +1,17 @@
+// expect: error D08
+// status: proposed
+// message: dimension "rest" closes the chain l, b; mark one of them ref
+// today: accepted
+// part: stepped.part
+partdim 0.1
+
+point A = [db/2, 0]
+point S = [db/2, b]
+point B = [da/2, l]
+point I = [d/2, l]
+dim l: A to B below
+dim b: A to S above
+dim rest: S to B above
+dim db: dia A left
+dim da: dia B right
+dim d: dia I right

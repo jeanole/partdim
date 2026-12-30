@@ -1,41 +1,16 @@
+partdown 2
 part "Bush with collar" {
-  param {
-    rows sizes (DN, d, D, collar, L) =
-      [15, 21.6, 30, 38, 25],
-      [20, 27.2, 36, 45, 30],
-      [25, 34.0, 44, 54, 35]
+  param d: length = 27.2 "Bore"
+  param da: length = 36 "Outside diameter"
+  param dc: length = 45 "Collar diameter"
+  param b: length = 6 "Collar thickness"
+  param l: length = 30 "Length"
 
-    field dn: choice(sizes.DN) = 20 "Nominal size"
-    field l: length? "Length (mm)"
-    field b: length = 6 "Collar thickness (mm)"
+  sketch disc on xy { c = circle(d: dc) }
+  sketch tube on xy(b) { c = circle(d: da) }
+  collar = extrude(disc, b)
+  sleeve = extrude(tube, l - b)
+  bore = hole(sleeve.top, at: [[0, 0]], d: d)
 
-    table s = sizes[DN: dn]
-    let l = first(l, s.L)
-    let d = s.d
-    let da = s.D
-    let dc = s.collar
-    check 0 < b < l : "A collar of {b:g} mm does not fit into {l:g} mm."
-  }
-
-  shape {
-    form "Bush" = [[d/2, 0], [dc/2, 0], [dc/2, b], [da/2, b], [da/2, l], [d/2, l]]
-
-    point A = [dc/2, 0]
-    point B = [da/2, l]
-    point I = [d/2, l]
-    // a tolerance belongs to the part, not to one of its drawings
-    tolerance d = size(I, fit: "H7")
-  }
-
-  dim {
-    point C = [dc/2, b]
-    dim l: A to B below
-    dim b: A to C above
-    dim dc: dia A left
-    dim d: dia I right
-    dim da: dia B right
-
-    note "Bush DN {dn}, %%c{da:g} / %%c{d:g} x {l:g} mm"
-    note "Collar %%c{dc:g} x {b:g} mm" when b >= 4
-  }
+  tolerance d = size(bore.wall, fit: "H7")
 }

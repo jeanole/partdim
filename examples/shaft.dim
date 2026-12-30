@@ -1,0 +1,10 @@
+partdim 0.1
+
+point P = [15, 0]
+point Q = [15, a]
+point R = [12, a + b]
+point S = [8, l]
+
+dim a: P to Q above
+dim b: Q to R above
+dim l: P to S below

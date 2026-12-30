@@ -1,0 +1,14 @@
+// expect: error D09
+// status: proposed
+// message: the shape has sizes no dimension gives: diameter 26, position z = 12
+// today: accepted
+// part: stepped.part
+partdim 0.1
+
+point A = [db/2, 0]
+point S = [db/2, b]
+point B = [da/2, l]
+point I = [d/2, l]
+dim l: A to B below
+dim da: dia B right
+dim d: dia I right

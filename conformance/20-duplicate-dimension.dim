@@ -1,0 +1,13 @@
+// expect: error D06
+// status: today
+// message: das Maß „l“ gibt es schon
+// part: ring.part
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+dim l: A to B below
+dim da: dia B right
+dim d: dia I left
+dim l: A to B above

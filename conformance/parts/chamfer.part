@@ -1,0 +1,14 @@
+partdown 2
+part "Bush with chamfer" {
+  param d: length = 10
+  param da: length = 18
+  param dk: length = 14
+  param l: length = 30
+  param w: angle = 45
+  let zk = (da - dk)/2 * tan(w)
+
+  sketch half on xz {
+    p = polygon([[d/2, 0], [dk/2, 0], [da/2, zk], [da/2, l], [d/2, l]])
+  }
+  bush = revolve(half, axis: y)
+}

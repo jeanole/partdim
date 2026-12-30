@@ -1,0 +1,8 @@
+{
+  "values": {"d": 20, "da": 40, "l": 50},
+  "tolerances": {
+    "d": {"fit": "H7"},
+    "da": {"plus": 0, "minus": 0.1},
+    "l": {"plus": 0.2, "minus": 0.2}
+  }
+}

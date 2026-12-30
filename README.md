@@ -5,25 +5,33 @@ sizes a drawing shows, from which points, on which side, and what the note
 says. Change an input of the part and the drawing follows, for every size of a
 family, without anyone touching a drawing.
 
-| `dn = 20` | `dn = 25, l = 60` |
+| as written | `l = 60`, `b = 3` |
 | --- | --- |
-| ![Bush DN 20 with five dimensions](docs/img/bush.svg) | ![The same text, DN 25 and 60 mm long](docs/img/bush-25.svg) |
+| ![Bush with a collar, five dimensions](docs/img/bush.svg) | ![The same text for a bush 60 mm long with a collar of 3 mm](docs/img/bush-60.svg) |
 
-Both drawings come from this one text ([`examples/bush.part`](examples/bush.part)):
+Both drawings come from this one file ([`examples/bush.dim`](examples/bush.dim)):
 
+```partdim
+partdim 0.1
+
+point A = [dc/2, 0]
+point B = [da/2, l]
+point C = [dc/2, b]
+point I = [d/2, l]
+
+dim l: A to B below
+dim b: A to C above
+dim dc: dia A left
+dim d: dia I right
+dim da: dia B right
+
+note "Bush %%c{da:g} / %%c{d:g} x {l:g} mm"
+note "Collar %%c{dc:g} x {b:g} mm" when b >= 4
 ```
-dim {
-  point C = [dc/2, b]
-  dim l: A to B below
-  dim b: A to C above
-  dim dc: dia A left
-  dim d: dia I right
-  dim da: dia B right
 
-  note "Bush DN {dn}, %%c{da:g} / %%c{d:g} x {l:g} mm"
-  note "Collar %%c{dc:g} x {b:g} mm" when b >= 4
-}
-```
+The part itself is an ordinary Partdown file beside it,
+[`examples/bush.part`](examples/bush.part). PartDim uses its names: `l`, `da`,
+`dc`. The fit H7 on the bore comes from there, too.
 
 [Reference](docs/reference.md) · [Card for agents](docs/cheatsheet.md) ·
 [Specification](SPEC.md) · [Open questions](docs/open-questions.md)
@@ -46,33 +54,33 @@ dim {
 ## Try it
 
 ```sh
-git clone https://github.com/jeanole/partparam
 git clone https://github.com/jeanole/partdim
-pip install ./partparam && pip install --no-deps ./partdim
 cd partdim
-partdim examples/bush.part --set dn=25 --set l=60
+python3 -m venv .venv && . .venv/bin/activate
+pip install .
+partdim examples/bush.dim --set l=60 --set b=3
 ```
 
 ```text
 l           length            60  below
-b           length             6  above
-dc          diameter          54  left
-d           diameter          34  right
-da          diameter          44  right
-note: Bush DN 25, Ø44 / Ø34 x 60 mm
-note: Collar Ø54 x 6 mm
+b           length             3  above
+dc          diameter          45  left
+d           diameter        27.2  right  H7
+da          diameter          36  right
+note: Bush Ø36 / Ø27.2 x 60 mm
 ```
 
-`--json` gives the same as data, with the measured points. In Python:
+It needs Python 3.11 or newer and nothing else. `--json` gives the same as data,
+with the measured points. In Python the values are a plain `dict`:
 
 ```python
 import partdim
 
-sheet = partdim.lesen(text, {"dn": 25, "l": 60})
-sheet.masse       # dimensions: name, kind, points, value, side, text
+sheet = partdim.lesen(text, {"d": 27.2, "da": 36, "dc": 45, "b": 6, "l": 30})
+sheet.masse       # dimensions: name, kind, points, value, side, text, tolerance
 sheet.linien      # lines across the axis
 sheet.hinweis     # lines of the note
-sheet.warnungen   # what the part's own rules warn about
+sheet.warnungen   # what is not wrong, but worth a look
 ```
 
 ## What it can say
@@ -86,29 +94,28 @@ sheet.warnungen   # what the part's own rules warn about
 | a line across the axis | `cross hidden at z (dia: d)` | [Lines](docs/reference.md#lines-across-the-axis) |
 | the note under the drawing | `note "DN {dn}, {l:g} mm"` | [Note](docs/reference.md#note) |
 | something only for some sizes | `… when b >= 4` | [Conditions](docs/reference.md#conditions) |
-| a fit or a tolerance | in `shape`: `tolerance d = size(I, fit: "H7")` | [Tolerances](docs/reference.md#tolerances) |
+| a fit or a tolerance | in the part; the dimension of the same name prints it | [Tolerances](docs/reference.md#tolerances) |
 
 ## How it fits together
 
-A part text has three blocks. Each knows only the ones before it.
+| File | Says | Written in |
+| --- | --- | --- |
+| `bush.part` | what the part is | Partdown |
+| `bush.dim` | what its drawing shows | **PartDim** |
 
-| Block | Language | Turns | Into |
-| --- | --- | --- | --- |
-| `param` | [PartParam](https://github.com/jeanole/partparam) | inputs, tables, rules | values |
-| `shape` | the shape layer | values | a solid |
-| `dim` | **PartDim** | values and shape | an annotated drawing |
-
-PartDim is not tied to one way of describing the solid: it needs named points
-and values. The `shape` block used here is a small one for turned parts. How
-PartDim should sit beside a real Partdown part is an
-[open question](docs/open-questions.md#1-beside-partdown-or-inside-it).
+PartDim takes names with values and never asks how they came about. The command
+reads the numbers of a simple Partdown part, or a JSON file with values from
+anywhere else ([which ones](docs/reference.md#values)). It does not build the
+solid.
 
 ## Where it stands
 
 Early draft, version 0.1. The language may still change.
 
 - **Works:** turned parts, one view along the axis; everything in the table
-  above. `conformance/` holds 21 cases an interpreter has to meet.
+  above. `conformance/` holds 23 cases an interpreter has to meet.
+  Two of them need a program that knows the solid or draws; `run.py` runs the
+  other 21 here.
 - **Specified, not built:** radii, chamfers, hole patterns, reference
   dimensions, number of decimals, surface finish, further views, and the check
   that every size is given exactly once. `SPEC.md` marks each of them
@@ -116,6 +123,8 @@ Early draft, version 0.1. The language may still change.
 - **Not in this repository:** a program that draws. This one reads the text,
   measures and checks. The pictures here come from the CAD application PartDim
   was made for; hatching and visible edges were added for these pages.
+- **Not decided:** how to measure from faces and frames of a part, and drawings of
+  parts that are not turned ([open questions](docs/open-questions.md)).
 - Function names and messages are still German. The language itself is English.
 
 ## Take part
@@ -126,13 +135,23 @@ sketch of a real one, and what is missing. Then the
 either way.
 
 ```sh
+pip install pytest
 python -m pytest              # every example in these pages is run, too
 python conformance/run.py
 ```
 
-Partdown is a language by Anthropic; [PartUp](https://github.com/pzfreo/partup)
-is an independent implementation of it. PartDim borrows their style and is not
-affiliated with either.
+If `partup` is on the path, the tests also check every Partdown file here with it.
+
+## Related
+
+- [Partdown](https://pzfreo.github.io/partup/partdown-2/) is the text language for
+  solids by Anthropic, in which the parts here are written.
+- [PartUp](https://github.com/pzfreo/partup) is an independent open-source program
+  that builds Partdown parts as STEP files.
+- [PartParam](https://github.com/jeanole/partparam) is a separate language for
+  tables, choices and rules that feed values into a part; PartDim does not need it.
+
+PartDim is not affiliated with Partdown, PartUp or Anthropic.
 
 ## Licence
 

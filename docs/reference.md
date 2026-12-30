@@ -1,10 +1,10 @@
 # Reference
 
-What PartDim can say today, statement by statement. Every block that starts
-with `part` is a complete text and is run by the tests. The exact rules and what
-is planned are in the [specification](../SPEC.md).
+What PartDim can say today, statement by statement. The exact rules and what is
+planned are in the [specification](../SPEC.md). Every example below is a file in
+[`examples/`](../examples) and is run by the tests.
 
-- [The frame](#the-frame): [part text](#a-part-text) · [points](#points)
+- [The file](#the-file): [values](#values) · [points](#points)
 - [Dimensions](#dimensions): [lengths](#lengths) · [diameters](#diameters) ·
   [angles](#angles) · [text in place of the number](#text-in-place-of-the-number) ·
   [tolerances](#tolerances)
@@ -15,35 +15,63 @@ is planned are in the [specification](../SPEC.md).
 - [What the drawing program decides](#what-the-drawing-program-decides)
 - [What it cannot say yet](#what-it-cannot-say-yet)
 
-## The frame
+## The file
 
-### A part text
+A PartDim file describes the drawing of one part. This is
+[`bush.dim`](../examples/bush.dim), complete:
 
+```partdim
+partdim 0.1
+
+point A = [dc/2, 0]
+point B = [da/2, l]
+point C = [dc/2, b]
+point I = [d/2, l]
+
+dim l: A to B below
+dim b: A to C above
+dim dc: dia A left
+dim d: dia I right
+dim da: dia B right
+
+note "Bush %%c{da:g} / %%c{d:g} x {l:g} mm"
+note "Collar %%c{dc:g} x {b:g} mm" when b >= 4
 ```
-part "Ring" {
-  param {
-    field l: length = 30 "Length (mm)"
-    let d = 10
-    let da = 18
-  }
-  shape {
-    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
-  }
-  dim {
-    point A = [da/2, 0]
-    point B = [da/2, l]
-    dim l: A to B below
-    dim da: dia B right
-  }
+
+![The drawing: a bush with a collar, five dimensions and a note](img/bush.svg)
+
+The first line names the language and its version. After it stands one statement
+per line: `point`, `dim`, `cross` or `note`. An open bracket or a trailing `=` or
+`,` continues a line. `//` starts a comment.
+
+The file says nothing about the solid. The part is a file of its own beside it, here
+[`bush.part`](../examples/bush.part). It is written in Partdown, which has its
+[own documentation](https://pzfreo.github.io/partup/partdown-2/).
+
+### Values
+
+`d`, `da`, `l` are names of the part. PartDim uses them and never defines or changes
+one. The command takes them from the file of the same name beside the drawing, or
+from the one given with `--part`:
+
+- **`NAME.part`**, a Partdown 2 part. Read are the numbers of its parameters and
+  `let` bindings, and its size fits. Nothing else is looked at, and the part is
+  not checked; that is the job of a Partdown program. A binding that is not a
+  plain number (a list, a formula, a member of something else) is passed over.
+  Using it is an error that says so.
+- **`NAME.json`**, for values from anywhere else. They may also be texts or `true`
+  and `false`. `points` and `tolerances` may be left out:
+
+```json
+{
+  "values": {"d": 20, "form": "blind"},
+  "points": {"I": [10, 50]},
+  "tolerances": {"d": {"fit": "H7"}}
 }
 ```
 
-`param` computes the values, `shape` makes the solid from them, `dim` describes
-the drawing. The blocks stand in this order. `form` is the half section: the
-corners of the part above its axis, turned once around it.
-
-One statement per line; an open bracket or a trailing `=` or `,` continues it.
-`//` starts a comment.
+`--set NAME=VALUE` replaces a parameter, or gives the number of a binding that
+could not be read. Lengths are in mm, angles in degrees.
 
 ### Points
 
@@ -51,8 +79,8 @@ One statement per line; an open bracket or a trailing `=` or `,` continues it.
 the axis (the **radius**), `z` the position along it. The axis runs from left to
 right. Both may be any expression over the values: `[(d + da)/4, l - t]`.
 
-A point has to stand above the statement that uses it. Points named in `shape`
-are known in `dim`.
+A point has to stand above the statement that uses it. Points that come with the
+values are known from the start.
 
 ## Dimensions
 
@@ -60,7 +88,7 @@ are known in `dim`.
 name exists, the dimension has to measure it, to 0.01:
 
 ```text
-Zeile 17: das Maß „l“ misst 29, der Wert ist 30
+Zeile 8: das Maß „l“ misst 29, der Wert ist 30
 ```
 
 A dimension with a name of its own is measured and printed without that check.
@@ -72,29 +100,21 @@ Names count once per drawing; upper and lower case are the same.
 `below` is the side of the part it stands on. The order of the points does not
 matter, and their radii only decide where the extension lines begin.
 
-```
-part "Stepped shaft" {
-  param {
-    let l = 60
-    let a = 20
-    let b = 25
-  }
-  shape {
-    form "Shaft" = [[0, 0], [15, 0], [15, a], [12, a], [12, a + b], [8, a + b], [8, l], [0, l]]
-  }
-  dim {
-    point P = [15, 0]
-    point Q = [15, a]
-    point R = [12, a + b]
-    point S = [8, l]
-    dim a: P to Q above
-    dim b: Q to R above
-    dim l: P to S below
-  }
-}
+```partdim
+partdim 0.1
+
+point P = [15, 0]
+point Q = [15, a]
+point R = [12, a + b]
+point S = [8, l]
+
+dim a: P to Q above
+dim b: Q to R above
+dim l: P to S below
 ```
 
-The last step has no dimension of its own: it follows from the other three.
+The part is [`shaft.part`](../examples/shaft.part). Its last step has no
+dimension of its own: it follows from the other three.
 (The diameters are left out here to keep the example short.)
 Lengths that touch end to end share a row.
 
@@ -111,36 +131,25 @@ smallest next to the part.
 `dim w: angle A from S to K` is the angle at A between the lines to S and to K,
 at most 180°.
 
-```
-part "Cone" {
-  param {
-    let d = 10
-    let da = 18
-    let dk = 14
-    let l = 30
-    let w = 45
-    let zk = (da - dk)/2 * tan(w)
-  }
-  shape {
-    form "Cone" = [[d/2, 0], [dk/2, 0], [da/2, zk], [da/2, l], [d/2, l]]
-  }
-  dim {
-    point A = [dk/2, 0]
-    point K = [da/2, zk]
-    point S = [da/2, 0]
-    point B = [da/2, l]
-    point I = [d/2, 0]
-    dim w: angle A from S to K
-    dim l: A to B below
-    dim da: dia B right
-    dim dk: dia A left
-    dim d: dia I left
-  }
-}
+```partdim
+partdim 0.1
+
+point A = [dk/2, 0]
+point K = [da/2, zk]
+point S = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, 0]
+
+dim w: angle A from S to K
+dim l: A to B below
+dim da: dia B right
+dim dk: dia A left
+dim d: dia I left
 ```
 
-S does not have to be a corner of the part. Here it is the point straight above
-A, so that the angle is measured from the end face.
+The part is [`chamfer.part`](../examples/chamfer.part). S does not have to be a
+corner of the part. Here it is the point straight above A, so that the angle is
+measured from the end face.
 
 ![A bush with a 45 degree chamfer, dimensioned by its angle](img/angle.svg)
 
@@ -149,75 +158,70 @@ A, so that the angle is measured from the end face.
 A string after a dimension is printed instead of the measured number. It is
 meant for designations:
 
-```
-part "Threaded end" {
-  param {
-    let d = 10
-    let da = 18
-    let l = 30
-    let thread = "M18x1.5"
-    let t = 12
-  }
-  shape {
-    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
-    port end: pipe_end at l up (od: da, di: d)
-    thread end: outside "{thread}" (depth: t, crest: da, root: 16.16, pitch: 1.5, limit: true)
-  }
-  dim {
-    point A = [da/2, 0]
-    point B = [da/2, l]
-    point I = [d/2, l]
-    point T = [da/2, l - t]
-    dim l: A to B below
-    dim t: T to B above
-    dim g: dia B right "{thread}"
-    dim d: dia I left
-    note "Thread {thread}, {t:g} mm long"
-  }
-}
+```partdim
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+point T = [da/2, l - t]
+
+dim l: A to B below
+dim t: T to B above
+dim g: dia B right "M18x1.5"
+dim d: dia I left
+note "Thread M18x1.5, {t:g} mm long"
 ```
 
 ![A bush with an external thread, its diameter printed as M18x1.5](img/thread.svg)
 
-The thread itself belongs to `shape`; the drawing shows its root line and its
-limit without a word in `dim`.
+The part is [`thread.part`](../examples/thread.part). PartDim only prints the
+designation. The thin root line and the limit of the thread in the picture are the
+drawing program's work, from what it knows about the thread.
+
+The text may contain values, as in a [note](#note): `"{thread}"`.
 
 A text hides the measured number and nothing compares the two. Use it where the
 number is not wanted, never to correct one.
 
 ### Tolerances
 
-A tolerance belongs to the part, not to one of its drawings. It stands in
-`shape`, spelled as in Partdown, and the dimension of the same name prints it:
+A tolerance belongs to the part, not to one of its drawings, so there is no
+statement for it here. **The dimension of the same name prints it.** In
+[`bush.part`](../examples/bush.part) the bore carries a fit named `d`; `dim d` in
+`bush.dim` therefore prints 27.2 H7.
 
-```
-part "Fitted ring" {
-  param {
-    let d = 20
-    let da = 40
-    let l = 50
-  }
-  shape {
-    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
-    point A = [da/2, 0]
-    point B = [da/2, l]
-    point I = [d/2, l]
-    tolerance d = size(I, fit: "H7")
-    tolerance da = size(B, plus: 0, minus: 0.1)
-    tolerance l = distance(A, B, plus: 0.2, minus: 0.2)
-  }
-  dim {
-    dim l: A to B below
-    dim d: dia I right
-    dim da: dia B right
-  }
-}
+From a Partdown part come fits of a size. Deviations come with JSON values, as in
+[`ring.json`](../examples/ring.json) for this drawing:
+
+```partdim
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+
+dim l: A to B below
+dim d: dia I right
+dim da: dia B right
 ```
 
 ![A ring with a fit H7, one-sided deviations and a symmetric tolerance](img/tolerances.svg)
 
-The interpreter in this repository does not read `tolerance`; it is the job of
-the program that takes the shape. `distance` is not part of Partdown.
+| In JSON | Printed |
+| --- | --- |
+| `{"fit": "H7"}` | H7 |
+| `{"plus": 0.2, "minus": 0.2}` | ±0.2 |
+| `{"plus": 0, "minus": 0.1}` | upper deviation 0, lower deviation −0.1 |
+
+A tolerance that no dimension shows is a warning. That dimension and tolerance mean
+the same face is for a program to check that knows the solid.
+
+PartUp 0.2.27 accepts a fit on the wall of a hole and on the sides of an extruded
+circle. It refuses one on a revolved face, and it refuses deviations. Where the part
+cannot carry a tolerance, a text can: `dim d: dia I right "%%c{d:g} H7"`. Whether
+PartDim should get a statement of its own for this is an
+[open question](open-questions.md#5-where-do-tolerances-belong).
 
 ## Beside the dimensions
 
@@ -235,51 +239,38 @@ Each `note "…"` is one line under the drawing. `{name}` inserts a value,
 
 ### Conditions
 
-Any statement may end in `when` and a condition. Two statements may then share a
-name, as long as only one of them applies:
+Any statement may end in `when` and a condition. The collar of the bush gets its
+line in the note only from 4 mm on:
 
-```
-part "Sleeve, open or closed" {
-  param {
-    field form: choice("open", "closed") = "open" "Form"
-    let l = 40
-    let t = 30 if form == "closed" else l
-  }
-  shape {
-    form "Open" = [[8, 0], [15, 0], [15, l], [8, l]] when form == "open"
-    form "Closed" = [[0, 0], [15, 0], [15, l], [8, l], [8, l - t], [0, l - t]] when form == "closed"
-  }
-  dim {
-    point A = [15, 0]
-    point B = [15, l]
-    point I = [8, l]
-    point G = [8, l - t] when form == "closed"
-    dim l: A to B below
-    dim t: G to I above when form == "closed"
-    dim d: dia I right
-    note "Open at both ends" when form == "open"
-    note "Bore {t:g} mm deep" when form == "closed"
-  }
-}
-```
+`note "Collar %%c{dc:g} x {b:g} mm" when b >= 4`
 
-A statement that does not apply still has to be written correctly, but the
-points it names need not exist.
+Two statements may share a name, as long as only one of them applies:
+
+- `dim da: dia B right when l > 20`
+- `dim da: dia A right when l <= 20`
+
+A condition compares numbers or texts, `form == "blind"`, and joins them with `and`,
+`or` and `not`. A statement that does not apply still has to be written correctly, but
+the points it names need not exist.
 
 ## What is checked
 
 A text is refused, with the number of the line, if
 
-- a statement cannot be read or stands in the wrong block,
+- its first line does not name the version,
+- a statement cannot be read or is not one of PartDim,
+- a name is unknown,
 - a dimension uses an unknown point,
 - a dimension does not measure the value it is named after,
 - two points or two dimensions that apply have the same name,
 - a dimension measures nothing: its points coincide or lie on one line,
 - a placeholder in a text is wrong.
 
-Refused inputs (a length out of range, a rule of the part) are told apart from
-errors in the text: `partparam.TeilFehler` for the first, its subclass
-`TextFehler` for the second.
+A value the part does not allow is told apart from an error in a text:
+`partdim.TeilFehler` for the first, its subclass `TextFehler` for the second.
+
+A warning is given for a tolerance that no dimension shows, and for a dimension named
+after a value that could not be read.
 
 **Not checked yet:** that no size is given twice, that none is missing, and that
 the points lie on the part. [How it could be done](../SPEC.md#61-deciding-d08-and-d09)
@@ -301,7 +292,8 @@ the part.
 | dimensions in parentheses | leave them out |
 | number of decimals (one is printed) | a text, with care |
 | surface finish, form and position tolerances, datums | a note |
+| lengths from a face or frame of the part | a point with its radius and position |
 | parts that are not turned | – |
 
-The first four and surface finish have a proposed syntax in the
-[specification](../SPEC.md#4-statements).
+Radii, chamfers, hole patterns, end views, parentheses, decimals and surface finish
+have a proposed syntax in the [specification](../SPEC.md#4-statements).

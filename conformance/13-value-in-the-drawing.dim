@@ -1,0 +1,10 @@
+// expect: error D04
+// status: today
+// message: „let“ ist keine Anweisung
+// part: ring.part
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+let x = 3

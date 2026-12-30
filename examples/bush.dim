@@ -1,0 +1,15 @@
+partdim 0.1
+
+point A = [dc/2, 0]
+point B = [da/2, l]
+point C = [dc/2, b]
+point I = [d/2, l]
+
+dim l: A to B below
+dim b: A to C above
+dim dc: dia A left
+dim d: dia I right
+dim da: dia B right
+
+note "Bush %%c{da:g} / %%c{d:g} x {l:g} mm"
+note "Collar %%c{dc:g} x {b:g} mm" when b >= 4

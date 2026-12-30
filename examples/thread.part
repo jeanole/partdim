@@ -1,0 +1,11 @@
+partdown 2
+part "Threaded end" {
+  param d: length = 10
+  param da: length = 18
+  param l: length = 30
+  param t: length = 12 "Length of the thread"
+
+  sketch disc on xy { c = circle(d: da) }
+  bush = extrude(disc, l)
+  bore = hole(bush.top, at: [[0, 0]], d: d)
+}

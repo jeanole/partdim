@@ -1,0 +1,11 @@
+partdown 2
+part "Stepped shaft" {
+  param l: length = 60
+  param a: length = 20
+  param b: length = 25
+
+  sketch half on xz {
+    p = polygon([[0, 0], [15, 0], [15, a], [12, a], [12, a + b], [8, a + b], [8, l], [0, l]])
+  }
+  shaft = revolve(half, axis: y)
+}

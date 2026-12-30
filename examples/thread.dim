@@ -1,0 +1,12 @@
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+point T = [da/2, l - t]
+
+dim l: A to B below
+dim t: T to B above
+dim g: dia B right "M18x1.5"
+dim d: dia I left
+note "Thread M18x1.5, {t:g} mm long"
