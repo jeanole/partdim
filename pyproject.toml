@@ -10,8 +10,11 @@ requires-python = ">=3.11"
 # from its repository: the name on PyPI is not ours
 dependencies = ["partparam @ git+https://github.com/jeanole/partparam@f45f75f8d75092e2fa5153d59b41853798a5cae6"]
 
+[project.scripts]
+partdim = "partdim_cli:main"
+
 [tool.setuptools]
-py-modules = ["partdim"]
+py-modules = ["partdim", "partdim_cli"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "../partparam"]
