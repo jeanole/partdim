@@ -195,7 +195,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.2, early: the language may still change.
+Version 0.2.1, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 61 cases; `run.py` meets
@@ -210,6 +210,11 @@ Version 0.2, early: the language may still change.
   visible edges were added.
 - **Not covered:** parts that are not turned, and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.2.1:** a text at a size looked up by its value (`dim dia da "%%c<> ground"`), tables with
+columns, the shape of a `.part` file from PartUp, whole numbers for a count given with `--set`. Files
+still begin with `partdim 0.2`, and every file of 0.2.0 stays valid; 0.2.0 refuses the new texts and
+columns. The tables in `--json` have two more keys, `columns` and `cells`.
 
 **Changed from 0.1:** a file that says `partdim 0.1` still works and gives the same numbers.
 The Python names, the messages and the keys of `--json` are now English and different:
