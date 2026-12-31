@@ -88,9 +88,17 @@ note: deburr  at [45, 18]
 open: diameter 118, z = 17, angle 60°
 ```
 
+A table may have columns, for a parts list or for the sizes a part comes in. The dimensions then
+print letters, and one drawing serves every size ([`family.dim`](examples/family.dim)):
+
+![A flange with letters at its dimensions, a table of three sizes and a parts list](docs/img/family.svg)
+
+The dimensions, their texts and all that stands in the tables come from PartDim. Where they go and
+how they look is up to the program that draws; here that was a small script for this picture.
+
 PartDim's checks serve that purpose: a named dimension has to fit the part. Whether the drawing is
-complete is not its job but the author's. The last line, `open`, names sizes no dimension gives. It
-is a hint and no promise: it does not list, for example, the depth or the countersink of a hole.
+complete is not its job but the author's. The line `open` in the list above names sizes no dimension
+gives. It is a hint and no promise: it does not list, for example, the depth or the countersink of a hole.
 `extra auto` adds dimensions, only where the text asks for it.
 
 ## Why
@@ -198,7 +206,8 @@ Version 0.2, early: the language may still change.
   [PartUp](docs/reference.md#the-shape-of-a-part-file) if that is installed
   (`pip install ".[partup]"`) and the part is turned with holes along its axis. Else only the
   numbers of a `.part` are read: measures from points work, looking a size up on the shape
-  does not, and the message says so. In the pictures on these pages hatching and visible edges were added.
+  does not, and the message says so. In the other pictures on these pages hatching and
+  visible edges were added.
 - **Not covered:** parts that are not turned, and
   [more](SPEC.md#10-not-implemented-not-covered).
 

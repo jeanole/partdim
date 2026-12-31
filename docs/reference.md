@@ -270,6 +270,8 @@ table: parts  Parts list
 open: diameter 118, z = 17, angle 60°
 ```
 
+![A flange with letters at its dimensions, a table of three sizes and a parts list](img/family.svg)
+
 The dimensions print letters, and the table says what each letter is for every size. They are still
 measured on the part that is drawn. The rows come from `sizes`, a table among the values of
 [`family.json`](../examples/family.json). A `.part` file holds no such table; there you write
