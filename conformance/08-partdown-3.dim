@@ -1,0 +1,14 @@
+// expect: ok
+// rule: a Partdown 3 part: inches, an input without a kind, a bare lower bound
+// part: partdown-3.part
+// shows: l | length | 30 | 30.0
+// shows: da | diameter | 40 | ⌀40.0
+// shows: d | diameter | 12.7 | ⌀12.7 H7
+partdim 0.1
+
+point A = [20, 0]
+point B = [20, 30]
+point I = [6.35, 30]
+dim l: A to B below
+dim da: dia B right
+dim d: dia I left

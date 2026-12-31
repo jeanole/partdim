@@ -49,6 +49,55 @@ def test_a_name_must_measure_its_value():
         partdim.read(BUSH.replace("dim da: dia B", "dim da: dia A"), NUMBERS)
 
 
+@pytest.mark.parametrize("version", ["0.1", "0.2"])
+def test_a_name_is_the_same_in_either_case(version):
+    text = f"partdim {version}\npoint A = [5, 0]\npoint B = [5, 30]\n"
+    with pytest.raises(TextError,
+                       match='"L" measures 30, the value is 31') as e:
+        partdim.read(text + "dim L: A to B below", {"l": 31})
+    assert e.value.rule == "D01"
+    assert partdim.read(text + "dim L: A to B below", {"l": 30}).dimensions
+    both = {"d": 8, "D": 10}
+    b = partdim.read(text + "dim D: dia A left", both,
+                     tolerances={"d": {"fit": "H7"}})
+    assert b.dimensions[0]["tolerance"] is None and '"d"' in b.warnings[-1]
+    b = partdim.read(text + "dim D: dia A left", {"d": 10},
+                     tolerances={"d": {"fit": "H7"}})
+    assert b.dimensions[0]["tolerance"] == {"fit": "H7"}
+    with pytest.raises(TextError, match="measures 10, the value is 8"):
+        partdim.read(text + "dim d: dia A left", both)
+    with pytest.raises(TextError, match="da or dA"):
+        partdim.read(text + "dim DA: dia A left", {"da": 10, "dA": 8})
+
+
+def test_an_angle_around_is_compared_in_either_case():
+    frames = {"f": {"origin": [20, 0, 0], "axis": [1, 0, 0]}}
+    text = "partdim 0.2\ndim W: angle right to down"
+    assert partdim.read(text, {"w": 270}, frames=frames).dimensions[0][
+        "value"] == 270
+    with pytest.raises(TextError, match='"W" measures 90, the value is 80'):
+        partdim.read(text, {"w": 80}, frames=frames)
+
+
+def test_a_binding_that_was_not_read_warns_in_either_case():
+    v = values('partdown 2\npart "P" {\nlet l = [1, 2]\n}\n')[0]
+    b = partdim.read("partdim 0.1\npoint A = [5, 0]\npoint B = [5, 30]\n"
+                     "dim L: A to B below", v)
+    assert len(b.warnings) == 1 and "is not checked" in b.warnings[0]
+
+
+def test_the_list_does_not_round_a_long_size(tmp_path, capsys):
+    (tmp_path / "x.dim").write_text(
+        "partdim 0.1\npoint A = [5, 0]\npoint B = [5, l]\n"
+        "dim l: A to B below")
+    (tmp_path / "x.json").write_text('{"values": {"l": 1234.5678}}')
+    assert partdim_cli.main([str(tmp_path / "x.dim")]) == 0
+    assert "1234.5678" in capsys.readouterr().out
+    with pytest.raises(TextError, match="measures 1234.5678, the value is 1"):
+        partdim.read((tmp_path / "x.dim").read_text().replace(
+            "[5, l]", "[5, 1234.5678]"), {"l": 1})
+
+
 @pytest.mark.parametrize("value", [
     float("nan"), float("inf"), "30", "", True, None, [30], 10**400])
 def test_a_dimension_cannot_measure_what_is_no_number(value):
@@ -204,7 +253,7 @@ def test_a_refused_input_is_told_apart_from_a_wrong_text(given, reason):
 
 
 @pytest.mark.parametrize("text", [
-    "", "partdown 3\npart \"P\" {}", 'partdown 2\nassembly "A" {}',
+    "", "partdown 4\npart \"P\" {}", 'partdown 2\nassembly "A" {}',
     'partdown 2\npart "P" {', 'partdown 2\npart "P" { param a: text = 1 }',
     'partdown 2\npart "P" { param a: length = b }'])
 def test_a_part_it_cannot_read_is_refused(text):
@@ -212,7 +261,64 @@ def test_a_part_it_cannot_read_is_refused(text):
         values(text)
 
 
-def test_a_tolerance_that_is_no_fit_is_a_warning():
+def part3(body):
+    return values('partdown 3\npart "P" {\n' + body + "\n}\n")
+
+
+@pytest.mark.parametrize("text, value", [
+    ("param a = 8 mm in 4..12 mm", 8), ("param a = 1.5 inch \"Bore\"", 38.1),
+    ("param a = -5 deg in -10..0 deg", -5), ("param a = (3 cm)", 30),
+    ("param a = 2 kg", 2000), ("param a: count = 3", 3),
+    ("param a: length = 1inch", 25.4), ("let a = 2 inch + 1 mm", 51.8),
+    ("let inch = 4 let a = inch", 4)])
+def test_partdown_3_needs_no_kind_beside_a_unit(text, value):
+    assert part3(text)[0]["a"] == pytest.approx(value)
+
+
+@pytest.mark.parametrize("text", [
+    "param a = 3", "param a = 2 * 3 mm", "param a = 3 mm + 1 mm",
+    "let w = 5 param a = w"])
+def test_partdown_3_needs_a_kind_without_a_unit(text):
+    with pytest.raises(TextError, match='line 3: "a" needs a kind'):
+        part3(text)
+
+
+def test_partdown_2_keeps_its_own_rules():
+    with pytest.raises(TextError, match="line 3: expected here: :"):
+        part("param a = 8 mm")
+    with pytest.raises(TextError, match="is no unit of Partdown 3"):
+        part3("let a = 1 inches")
+
+
+@pytest.mark.parametrize("read", [part, part3])
+def test_a_bare_lower_bound_takes_the_unit_of_the_upper(read):
+    assert read("param a: length = 10 in 1..2 cm")[0] == {"a": 10}
+    with pytest.raises(PartError, match="only 10 to 20"):
+        read("param a: length = 9 in 1..2 cm")
+    assert read("param a: length = 9 in 1 mm..2 cm")[0] == {"a": 9}
+    assert read("param a: mass = 2 kg in 1..3 kg")[0] == {"a": 2000}
+
+
+@pytest.mark.parametrize("read", [part, part3])
+@pytest.mark.parametrize("text, tolerance", [
+    ('fit: "H7"', {"fit": "H7"}),
+    ("plus: 0, minus: 0.1", {"plus": 0, "minus": 0.1}),
+    ("minus: -t, plus: 0.02 cm", {"plus": 0.2, "minus": -0.1})])
+def test_the_tolerance_of_a_size_comes_from_the_part(read, text, tolerance):
+    _, tolerances, warnings = read(
+        f"let t = 0.1\ntolerance da = size(body.sides, {text})\nlet b = 1")
+    assert tolerances == {"da": pytest.approx(tolerance)
+                          if "plus" in tolerance else tolerance}
+    assert not warnings
+
+
+def test_a_pair_in_the_part_is_whole():
+    for text in ("plus: 1", "plus: 1, plus: 2", "minus: 1, fit: 2"):
+        with pytest.raises(TextError, match="line 3: expected here"):
+            part(f"tolerance da = size(body.sides, {text})")
+
+
+def test_a_tolerance_of_no_size_is_a_warning():
     _, tolerances, warnings = part(
         "tolerance p = position(bore.wall, within: 0.05, from: [A])")
     assert not tolerances and '"p"' in warnings[0]

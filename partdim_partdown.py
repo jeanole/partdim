@@ -1,5 +1,5 @@
-"""The values of a Partdown 2 part: its ``param`` and ``let`` numbers and its
-size fits.
+"""The values of a Partdown part, version 2 or 3: its ``param`` and ``let``
+numbers and the tolerances of its sizes.
 
 This is not a Partdown compiler. It takes the statements ``param``, ``let`` and
 ``tolerance`` that stand directly in the part and passes over everything else:
@@ -24,8 +24,9 @@ TOKEN = re.compile(r"""\s+|//[^\n]*
     |(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)
     |(?P<name>[A-Za-z_]\w*)
     |(?P<sign>\.\.|.)""", re.X)
-UNITS = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "deg": 1.0,
-         "rad": math.degrees(1), "g": 1.0, "kg": 1000.0}
+UNITS = {"2": {"mm": 1.0, "cm": 10.0, "m": 1000.0, "deg": 1.0,
+               "rad": math.degrees(1), "g": 1.0, "kg": 1000.0}}
+UNITS["3"] = UNITS["2"] | {"inch": 25.4}
 # what begins a statement of a part, beside ``NAME = …``
 STATEMENTS = {"param", "let", "sketch", "frame", "use", "check", "datum",
               "tolerance", "material", "planned", "com", "mass", "color",
@@ -49,6 +50,7 @@ class _Reader:
             raise TextError(f"the part has more than {MAX_TEXT} characters",
                             "D22")
         self.tokens, self.i, line = [], 0, 1
+        self.version, self.units = "2", UNITS["2"]
         for m in TOKEN.finditer(text):
             if m.lastgroup == "open":
                 raise _wrong(line, "the text in quotes does not end")
@@ -83,7 +85,7 @@ class _Reader:
     def unit(self) -> bool:
         """Whether the word ahead is a unit of the number just read: on its
         line, and not the name of what comes next (``4 g = tube(…)``)."""
-        return (self.peek()[1] in UNITS and self.same_line()
+        return (self.peek()[1] in self.units and self.same_line()
                 and self.peek(1)[1] not in ("=", ":", "("))
 
     def same_line(self) -> bool:
@@ -96,12 +98,12 @@ class _Reader:
         if kind != "name" or word in ends or word in STATEMENTS \
                 or self.peek(1)[1] in ("=", ":", "("):
             return
-        if word in UNITS:
+        if word in self.units:
             raise _wrong(self.line(), f'the unit "{word}" does not stand '
                          "directly behind a number")
         if self.same_line():
-            raise _wrong(self.line(), f'"{word}" is no unit of Partdown 2: '
-                         + ", ".join(UNITS))
+            raise _wrong(self.line(), f'"{word}" is no unit of Partdown '
+                         f"{self.version}: " + ", ".join(self.units))
 
     def expression(self, ends=()) -> tuple:
         """``(expression, None)``, or ``(None, reason)`` where it holds more
@@ -123,7 +125,7 @@ class _Reader:
             if kind == "number":
                 if self.unit():
                     shown.append(self.next()[1])
-                    text = f"({text}*{UNITS[shown[-1]]!r})"
+                    text = f"({text}*{self.units[shown[-1]]!r})"
                 if depth:
                     self.no_unit()
             elif kind == "string" or kind == "sign" and text not in "+-*/(),":
@@ -133,6 +135,15 @@ class _Reader:
         if reason or not out:
             return None, "".join(shown)[:40]
         return " ".join(out), None
+
+    def literal(self, start: int) -> str | None:
+        """The unit of the expression read since ``start`` if that is one
+        number, ``""`` if it has none; ``None`` for anything else."""
+        words = [t[:2] for t in self.tokens[start:self.i]
+                 if t[1] not in ("(", ")", "-")]
+        if not words or words[0][0] != "number" or len(words) > 2:
+            return None
+        return words[1][1] if len(words) == 2 else ""
 
     def number(self, values, ends=()):
         """The value of the expression ahead; an error where it has none."""
@@ -174,8 +185,11 @@ def values(text: str, overrides: dict | None = None) -> tuple:
     r, out = _Reader(text), Values()
     given, computed = dict(overrides or {}), set()
     tolerances, warnings = {}, []
-    if r.peek() != ("name", "partdown") or r.peek(1)[1] != "2":
-        raise TextError('the part does not begin with "partdown 2"', "D24")
+    if r.peek() != ("name", "partdown") or r.peek(1)[1] not in UNITS:
+        raise TextError('the part begins neither with "partdown 2" nor with '
+                        '"partdown 3"', "D24")
+    r.version = r.peek(1)[1]
+    r.units = UNITS[r.version]
     r.i = 2
     r.want("part")
     r.want("string")
@@ -191,7 +205,7 @@ def values(text: str, overrides: dict | None = None) -> tuple:
         if braces != 1 or brackets or r.peek()[0] != "name":
             continue
         after = r.peek(1)[1]
-        if word == "param" and after == ":":
+        if word == "param" and after in (":", "="):
             name, value = _param(r, out, given)
             out[name] = value
         elif word == "let" and after == "=":
@@ -201,11 +215,11 @@ def values(text: str, overrides: dict | None = None) -> tuple:
         elif word == "tolerance" and after == "=":
             name = r.next()[1]
             r.i += 1
-            if fit := _fit(r):
-                tolerances[name] = {"fit": fit}
+            if size := _size(r, out):
+                tolerances[name] = size
             else:
-                warnings.append(f'the tolerance "{name}" is no fit and is '
-                                "not shown")
+                warnings.append(f'the tolerance "{name}" is none of a size '
+                                "and is not shown")
     if wrong := sorted(set(given) & computed):
         raise PartError("computed in the part, no input: " + ", ".join(wrong),
                         "D24")
@@ -216,15 +230,26 @@ def values(text: str, overrides: dict | None = None) -> tuple:
 
 def _param(r: _Reader, out: dict, given: dict) -> tuple:
     name = r.next()[1]
-    r.want(":")
-    kind = r.want("length", "angle", "count", "ratio")
+    kind = None
+    if r.version == "2" or r.peek()[1] == ":":      # 3 reads it off the unit
+        r.want(":")
+        kind = r.want("length", "angle", "mass", "count", "ratio")
     r.want("=")
+    line, start = r.line(), r.i
     value, low, high = r.number(out, ("in",)), None, None
+    if not kind and not r.literal(start):
+        raise _wrong(line, f'"{name}" needs a kind (: length) or one number '
+                     "with a unit")
     if r.peek()[1] == "in":
         r.next()
+        start = r.i
         low = r.number(out)
+        bare = r.literal(start) == ""
         r.want("..")
+        start = r.i
         high = r.number(out)
+        if bare:                                    # 1..2 cm is 1 cm..2 cm
+            low *= r.units.get(r.literal(start), 1)
     if name in given:
         value = given[name]
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
@@ -232,10 +257,10 @@ def _param(r: _Reader, out: dict, given: dict) -> tuple:
             raise PartError(f"{name}: {str(value)[:40]!r} is no number",
                             "D24")
     if kind == "count" and value != int(value):
-        raise PartError(f"{name}: {value:g} is no whole number", "D24")
+        raise PartError(f"{name}: {value:.10g} is no whole number", "D24")
     if low is not None and not low <= value <= high:
-        raise PartError(f"{name}: {value:g} is not allowed, only {low:g} to "
-                        f"{high:g}", "D24")
+        raise PartError(f"{name}: {value:.10g} is not allowed, only "
+                        f"{low:.10g} to {high:.10g}", "D24")
     return name, value
 
 
@@ -254,11 +279,23 @@ def _let(r: _Reader, name: str, out: Values, given: dict, computed: set):
         out.unread[name] = reason
 
 
-def _fit(r: _Reader) -> str | None:
-    """The class in ``size(feature.role, fit: "H7")``."""
+def _size(r: _Reader, values: Values) -> dict | None:
+    """``size(feature.role, fit: "H7")`` or ``size(feature.role, plus: 0.2,
+    minus: 0.1)``, as :func:`partdim.read` takes it."""
     words = [r.peek(n) for n in range(10)]
-    if [w for _, w in words[:2]] == ["size", "("] and \
-            [w for _, w in words[3:4] + words[5:8]] == [".", ",", "fit", ":"] \
-            and words[8][0] == "string" and words[9][1] == ")":
-        return words[8][1][1:-1]
-    return None
+    if [w for _, w in words[:2] + words[3:4] + words[5:6] + words[7:8]] != \
+            ["size", "(", ".", ",", ":"]:
+        return None
+    if words[6][1] == "fit":
+        return {"fit": words[8][1][1:-1]} if words[8][0] == "string" \
+            and words[9][1] == ")" else None
+    if words[6][1] not in ("plus", "minus"):
+        return None
+    out = {}
+    r.i += 6
+    for end in (",", ")"):
+        side = r.want(*({"plus", "minus"} - set(out)))
+        r.want(":")
+        out[side] = r.number(values)
+        r.want(end)
+    return out

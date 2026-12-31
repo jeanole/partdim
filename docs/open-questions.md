@@ -37,7 +37,19 @@ disagree with.
 - *Today:* `workshop` and `customer`, fixed.
 - *Alternative:* names of one's own. Then a program cannot know what a sheet is for.
 
-## 7. Parts that are not turned
+## 7. Where do tolerances belong?
+
+- *Today:* to the part. The dimension of the same name prints the tolerance, so drawing and STEP AP242
+  can come from one statement.
+- *The gap:* a Partdown part cannot say all of them. PartUp 0.2.31 takes a fit on the wall of a hole and
+  on the sides of an extruded circle. It refuses a fit on a revolved face, and does not build a part with
+  deviations (`plus:`, `minus:`) yet. PartDim reads both. Lengths have no tolerance in Partdown so far;
+  theirs come with JSON.
+- *Alternative:* a fit or deviations written at the dimension. Then a size has two places that can
+  contradict each other.
+- *Also:* the sheet for the customer and the one for the workshop may want to show different ones.
+
+## 8. Parts that are not turned
 
 A point `[r, z]` has no meaning there. What would take its place: a view and a point in it, or only faces
 and frames?

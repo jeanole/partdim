@@ -27,6 +27,21 @@ A host application may keep the same statements inside a text of its own, as a b
 `dim { … }`. The block then takes the place of the header line; nothing else changes. The
 tool here reads files only.
 
+### 1.1 What Partdown says already
+
+PartDim extends Partdown 2 and 3. What a part can say has no statement here, so that no fact
+stands in two places:
+
+| Fact | Stands in the part as | In PartDim |
+|---|---|---|
+| inputs, their range and unit, computed sizes | `param`, `let` | used by name |
+| tolerance of a size | `tolerance n = size(…, fit:)` or `size(…, plus:, minus:)` | printed by the dimension `n` |
+| datum, position tolerance | `datum`, `tolerance n = position(…)` | not shown; a warning for the tolerance |
+| material, designation, process | `material`, `designation`, `made by` | not read; what a table or note prints of it comes as a value |
+| limits of the part | `check` | not read |
+| the solid with its radii, chamfers and holes | `sketch`, `extrude`, `hole`, … | not read; its shape comes [as data](#2-the-part-as-data) |
+| points, dimensions, surfaces, lines, notes and tables of a drawing | – | `point`, `dim`, `finish`, `view`, `mark`, `flow`, `cross`, `note`, `table` |
+
 ## 2. The part as data
 
 Lengths in mm, angles in degrees. In a JSON file each input is a key; in Python it is an
@@ -67,17 +82,21 @@ is skipped, with one warning.
 
 ### 2.2 Values from a Partdown part
 
-The command also reads numbers from a Partdown 2 file, and nothing else of it:
+The command also reads numbers from a Partdown 2 or Partdown 3 file, and nothing else of it:
 
-- `param` with its default and range;
-- `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad, g, kg,
-  `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max round floor`;
-- `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")`, as a fit without its place.
+- `param` with its default and range; another value may be given from outside, inside the range.
+  In Partdown 3 the kind may be left out where the default is one number with a unit
+  (`param d = 8 mm in 4..12 mm`). A bare lower bound has the unit of the upper: `1..2 cm`;
+- `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad, g, kg, in
+  Partdown 3 also inch, `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max round floor`;
+- `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")` and
+  `tolerance NAME = size(FEATURE.ROLE, plus: LENGTH, minus: LENGTH)`, without the place.
 
 A `let` that is no such number is unread: using it is an error, and a dimension of its name
-is a warning. The part is not built and not checked. Such a file gives no shape. A word in
-the place of a unit that is none in Partdown 2 (`1 inch`) and a file of more than 500 000
-characters are refused.
+is a warning, because it could not be compared. Other tolerances are a warning. The part is not
+built and not checked. Such a file gives no shape. A word in the place of a unit that is none in
+the version of the part (`1 inch` in Partdown 2) and a file of more than 500 000 characters are
+refused. Masses are in grams.
 
 ## 3. Grammar
 
@@ -298,7 +317,8 @@ the length between two faces, each P a name or `[r, z]`. That needs the profile.
 the tolerance. A fit needs a diameter. The diameter of a hole beside or across the axis is not
 covered.
 
-A dimension prints the tolerance of its own name, ignoring case. If there is none and it has no
+A dimension prints the tolerance of its own name, ignoring case; where the part has both `d` and
+`D`, each has its own. If there is none and it has no
 string, it prints the one that holds for the same faces, whatever its name. A tolerance that no
 dimension shows is a warning; so is a fit for a bore on an outside face, or the reverse.
 
@@ -309,7 +329,7 @@ The id stands behind every message, as in `line 8: the dimension "l" measures 29
 
 | Id | Rule | Checked here |
 |---|---|---|
-| D01 | A dimension named like a value measures it, to 0.01 (more at an angle with short legs) | yes |
+| D01 | A dimension named like a value, ignoring case, measures it, to 0.01 (more at an angle with short legs). A value that is no finite number is an error. Where names differ only by case, the exact one counts | yes |
 | D02 | Every name used exists: value, point, frame, hole, detail, table, column | yes |
 | D03 | Every statement, and the header, matches the grammar | yes |
 | D04 | The text holds only statements of its version | yes |

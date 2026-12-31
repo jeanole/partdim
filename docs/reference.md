@@ -46,9 +46,12 @@ with `--part`:
 
 - **`NAME.json`**, the full form: values, points, frames, the profile, holes and tolerances
   ([all keys](../SPEC.md#2-the-part-as-data)). [`flange.json`](../examples/flange.json) is one.
-- **`NAME.part`**, a Partdown 2 part. Read are only the numbers of its parameters and `let`
-  bindings, and its size fits. The solid is not built, so nothing can be looked up on the
-  shape or checked against it.
+- **`NAME.part`**, a Partdown 2 or 3 part. Read are only the numbers of its parameters and `let`
+  bindings, and the tolerances of its sizes. The solid is not built, so nothing can be looked up
+  on the shape or checked against it. A binding that is not a plain number (a list, a formula, a
+  member of something else) is passed over; using it is an error that says so. A unit its version
+  does not have (`1 inch` in Partdown 2) is an error, too, and so is a part of more than 500 000
+  characters.
 
 `--set NAME=VALUE` replaces an input. It changes a value, not a shape given as data: with
 `NAME.json` a dimension of that name is then refused, because it no longer measures its value.
@@ -59,8 +62,8 @@ with `--part`:
 **radius**), `z` the position along it. The axis runs from left to right. Both may be any
 expression over the values: `[(d + da)/4, l - t]`.
 
-`dim NAME: …` adds one dimension. **The name matters.** If a value of the same name exists, the
-dimension has to measure it:
+`dim NAME: …` adds one dimension. **The name matters.** If a value of the same name exists, in
+upper or lower case, the dimension has to measure it:
 
 ```text
 line 8: the dimension "l" measures 29, the value is 30 [D01]
@@ -211,7 +214,14 @@ none`.
 ## Tolerances
 
 A tolerance belongs to the part, so there is no statement for it here. **The dimension of the same
-name prints it.** Fits come from a Partdown part, all tolerances from JSON, as in
+name prints it.** A Partdown part says a fit or deviations, and either is read:
+
+```text
+tolerance d  = size(bore.wall, fit: "H7")
+tolerance da = size(ring.sides, plus: 0, minus: 0.1)
+```
+
+With JSON they stand under `tolerances`, those of lengths, too, as in
 [`ring.json`](../examples/ring.json) for this drawing:
 
 ```partdim
@@ -231,6 +241,12 @@ dim da: dia B right
 In JSON a tolerance may also say [where it holds](../SPEC.md#7-tolerances). Then the dimension that
 measures the same faces prints it, whatever its name. A tolerance that no dimension shows is a
 warning.
+
+PartUp 0.2.31 accepts a fit on the wall of a hole and on the sides of an extruded circle. It refuses
+one on a revolved face. It knows `plus` and `minus` but does not build a part that has them yet;
+`partdim` prints them all the same. Where the part cannot carry a tolerance, a text can:
+`dim d: dia I right "<> H7"`. Whether PartDim should get a statement of its own for this is an
+[open question](open-questions.md#7-where-do-tolerances-belong).
 
 ## Sheets, conditions, repeats
 

@@ -1,0 +1,12 @@
+partdown 3
+part "Ring in inches" {
+  param d = 0.5 inch in 0.25..1 inch "Bore"
+  param da = 40 mm
+  let l = 1 inch + 4.6 mm
+
+  sketch disc on xy { c = circle(d: da) }
+  ring = extrude(disc, l)
+  bore = hole(ring.top, at: [[0, 0]], d: d)
+
+  tolerance d = size(bore.wall, fit: "H7")
+}

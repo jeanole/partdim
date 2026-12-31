@@ -32,6 +32,11 @@ The part itself is a file beside it, here an ordinary Partdown one,
 [`examples/bush.part`](examples/bush.part). PartDim uses its names: `l`, `da`, `dc`. The fit
 H7 on the bore comes from there, too.
 
+PartDim extends Partdown 2 and 3 and repeats nothing they can say: inputs, units, tolerances,
+material and datums stay in the part. PartDim adds what Partdown has no words for, the points,
+dimensions, lines, notes and tables of a drawing
+([who says what](SPEC.md#11-what-partdown-says-already)).
+
 [Reference](docs/reference.md) · [Card for agents](docs/cheatsheet.md) ·
 [Specification](SPEC.md) · [Open questions](docs/open-questions.md)
 
@@ -130,8 +135,8 @@ drawing.warnings     # what is not wrong, but worth a look
 Version 0.2, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 56 cases; `run.py` meets
-  53 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 58 cases; `run.py` meets
+  55 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data). With a `.part` file only its
@@ -162,7 +167,7 @@ If `partup` is on the path, the tests also check every Partdown file here with i
 ## Related
 
 - [Partdown](https://pzfreo.github.io/partup/partdown-2/) is the text language for solids by
-  Anthropic, in which the parts here are written.
+  Anthropic, in which the parts here are written. Versions 2 and 3 are read.
 - [PartUp](https://github.com/pzfreo/partup) is an independent open-source program that builds
   Partdown parts as STEP files.
 - [PartParam](https://github.com/jeanole/partparam) is a separate language for tables, choices

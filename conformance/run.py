@@ -70,7 +70,7 @@ def tolerance(t) -> str:
 def lines(d: dict) -> dict:
     """What a result says, in the words of a case, for each sheet."""
     def shown(m):
-        return (f"{m['name']} | {m['kind']} | {round(m['value'], 3):g} | "
+        return (f"{m['name']} | {m['kind']} | {round(m['value'], 3):.10g} | "
                 + m["printed"] + tolerance(m["tolerance"]))
 
     out = {}
@@ -80,7 +80,7 @@ def lines(d: dict) -> dict:
         out[s] = {
             "shows": [shown(m) for m in d["dimensions"] if here(m)],
             "adds": [shown(m) for m in d["added"].get(s, ())],
-            "open": [f"{o['kind']} {round(o['value'], 3):g}"
+            "open": [f"{o['kind']} {round(o['value'], 3):.10g}"
                      for o in (d["open"] or {}).get(s, ())],
             "row": [f"{t['name']} | {r['text']}" for t in d["tables"]
                     if here(t) for r in t["rows"] if here(r)],

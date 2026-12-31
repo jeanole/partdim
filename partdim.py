@@ -422,10 +422,10 @@ def _between(d, name, _side, first, last) -> list:
         raise TextError(f'the dimension "{name}" measures nothing: both point '
                         "the same way", "D07")
     direct = w <= 180
-    if name in d.values:
-        want = abs(_wanted(d, name, small))
+    if (own := _spelled(name, d.values)) is not None:
+        want = abs(_wanted(d, name, own, small))
         if abs(want - w) > 0.01 and abs(want - 360 + w) > 0.01:
-            raise _differs(name, small, d.values[name])
+            raise _differs(name, small, d.values[own])
         direct = abs(want - w) <= 0.01
     return [{"kind": "around", "from": a if direct else b,
              "value": w if direct else 360 - w}]
@@ -482,25 +482,37 @@ def _nothing(name) -> TextError:
 
 
 def _differs(name, measured, want) -> TextError:
-    return TextError(f'the dimension "{name}" measures {measured:g}, the '
-                     f"value is {want:g}", "D01")
+    return TextError(f'the dimension "{name}" measures {measured:.10g}, the '
+                     f"value is {want:.10g}", "D01")
 
 
-def _wanted(d, name, measured) -> float:
-    """The value a dimension of this name has to measure."""
-    x = d.values[name]
+def _spelled(name: str, names) -> str | None:
+    """How ``names`` spells ``name``, ignoring case; where both spellings
+    exist, the exact one counts."""
+    if name in names:
+        return name
+    same = [n for n in names if n.lower() == name.lower()]
+    if len(same) > 1:
+        raise TextError(f'"{name}" can mean {" or ".join(same)}: spell it as '
+                        "the part does", "D01")
+    return same[0] if same else None
+
+
+def _wanted(d, name, own, measured) -> float:
+    """The value ``own``, which the dimension ``name`` has to measure."""
+    x = d.values[own]
     if isinstance(x, bool) or not isinstance(x, (int, float)) \
             or not abs(x) <= MAX_NUMBER:            # nor is nan
-        raise TextError(f'the dimension "{name}" measures {measured:g}, the '
-                        f"value {str(x)[:40]!r} is no number", "D01")
+        raise TextError(f'the dimension "{name}" measures {measured:.10g}, '
+                        f"the value {str(x)[:40]!r} is no number", "D01")
     return x
 
 
 def _checked(d, name: str, out: dict, play: float = 0.01) -> dict:
     if not out["value"] > SMALLEST:
         raise _nothing(name)
-    if name in d.values:
-        want = _wanted(d, name, out["value"])
+    if (own := _spelled(name, d.values)) is not None:
+        want = _wanted(d, name, own, out["value"])
         if abs(want - out["value"]) > play:
             raise _differs(name, out["value"], want)
     return out
@@ -529,7 +541,7 @@ def _short(d, sort, name: str) -> list:
     found = (_diameters if sort else _lengths)(s, value)
     if not found:
         raise TextError(f"the shape has no {'diameter' if sort else 'length'} "
-                        f"{name} = {value:g}", "D15")
+                        f"{name} = {value:.10g}", "D15")
     return [{"name": name if i == 1 else f"{name}.{i}", **m}
             for i, m in enumerate(found, 1)]
 
@@ -587,8 +599,7 @@ def _tolerances(d: Drawing, given: dict) -> None:
         known.append(t)
     shown = set()
     for m in d.dimensions:
-        t = next((t for t in known
-                  if t["name"].lower() == m["name"].lower()), None)
+        t = _of_name(d, known, m["name"])
         if t and t["value"] is not None and (
                 m["kind"] not in (t["kind"], "across")
                 or abs(m["value"] - t["value"]) > 0.01):
@@ -605,6 +616,15 @@ def _tolerances(d: Drawing, given: dict) -> None:
         if t["name"] not in shown:
             d.warnings.append(f'the tolerance "{t["name"]}" stands in no '
                               "drawing: no dimension measures it")
+
+
+def _of_name(d: Drawing, known: list, name: str) -> dict | None:
+    """The tolerance named like a dimension, ignoring case. Beside a value
+    ``d`` there may be a ``D``: its dimension does not carry that of ``d``."""
+    same = [t for t in known if t["name"].lower() == name.lower()]
+    return next((t for t in same if t["name"] == name), None) or next(
+        (t for t in same
+         if not (name in d.values and t["name"] in d.values)), None)
 
 
 def _tolerance(d: Drawing, name: str, t) -> dict:
@@ -645,8 +665,8 @@ def _tolerance(d: Drawing, name: str, t) -> dict:
         out["nominal"] = n = _own(name, lambda: number(t["nominal"],
                                                        "nominal"))
         if not -t["minus"] - 0.005 <= out["value"] - n <= t["plus"] + 0.005:
-            raise PartError(f'"{name}" measures {out["value"]:g}, outside its '
-                            f"tolerance around {n:g}", "D20")
+            raise PartError(f'"{name}" measures {out["value"]:.10g}, outside '
+                            f"its tolerance around {n:.10g}", "D20")
     return out
 
 
@@ -677,10 +697,11 @@ def _place(d: Drawing, out: dict, t: dict) -> None:
                     else abs(points[0][1] - points[1][1]))
     if out["value"] <= SMALLEST:
         raise PartError(f'the tolerance "{name}" holds for nothing', "D07")
-    want = d.values.get(name)
+    own = _own(name, lambda: _spelled(name, d.values))
+    want = d.values.get(own)
     if isinstance(want, (int, float)) and abs(want - out["value"]) > 0.01:
-        raise PartError(f'the tolerance "{name}" holds for {out["value"]:g}, '
-                        f"the value is {want:g}", "D01")
+        raise PartError(f'the tolerance "{name}" holds for '
+                        f"{out['value']:.10g}, the value is {want:.10g}", "D01")
     # the axis of a hole is no face: such a tolerance is found by its name
     if not any(i is not None for i in holes):
         out["faces"] = [_own(name, lambda p=p: d.shape.face(p, size))
@@ -791,10 +812,10 @@ def read(text: str, values: dict | None = None, points: dict | None = None,
     _tolerances(d, tolerances or {})
     unread = getattr(d.values, "unread", {})
     for m in d.dimensions:
-        if m["name"] in unread:
+        if _spelled(m["name"], d.values) is None and (
+                own := _spelled(m["name"], unread)):
             d.warnings.append(f'the dimension "{m["name"]}" is not checked: '
-                              "its value could not be read "
-                              f"({unread[m['name']]})")
+                              f"its value could not be read ({unread[own]})")
     if d.shape.known:
         d.added = {s: partdim_auto.added(d, s) for s in SHEETS}
         d.open = {s: partdim_auto.still_open(d, s) for s in SHEETS}

@@ -17,8 +17,8 @@ KEYS = ("values", "points", "frames", "profile", "holes", "threads",
         "tolerances")
 RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
-OPEN = {"z": "z = {:g}", "hole": "hole diameter {:g}",
-        "position": "position of a hole {:g}", "around": "angle {:g}°"}
+OPEN = {"z": "z = {:.10g}", "hole": "hole diameter {:.10g}",
+        "position": "position of a hole {:.10g}", "around": "angle {:.10g}°"}
 
 
 def _number(text: str):
@@ -134,17 +134,18 @@ def _table(drawing: partdim.Drawing):
         printed = " ".join(filter(None, (m["printed"],
                                          tolerance(m["tolerance"]))))
         yield (f"{m['name']:<14}{m['kind'].replace('_', ' '):<13}"
-               f"{m['value']:>8g}  {printed}{where(m)}")
+               f"{m['value']:>8.10g}  {printed}{where(m)}")
     for f in drawing.finishes:
-        yield (f"finish: Ra {f['ra']:g} {plain(f['text'])}".rstrip()
-               + f"  at [{f['at'][0]:g}, {f['at'][1]:g}]" + where(f))
+        yield (f"finish: Ra {f['ra']:.10g} {plain(f['text'])}".rstrip()
+               + f"  at [{f['at'][0]:.10g}, {f['at'][1]:.10g}]" + where(f))
     for z in drawing.details:
-        yield (f"detail: {z['name']} ⌀{z['dia']:g} at "
-               f"[{z['at'][0]:g}, {z['at'][1]:g}]" + where(z))
+        yield (f"detail: {z['name']} ⌀{z['dia']:.10g} at "
+               f"[{z['at'][0]:.10g}, {z['at'][1]:.10g}]" + where(z))
     for k in drawing.marks:
-        yield f"mark: {k['count']}x on ⌀{k['dia']:g}" + where(k)
+        yield f"mark: {k['count']}x on ⌀{k['dia']:.10g}" + where(k)
     for x in drawing.lines:
-        yield f"line: {x['kind']} at z {x['z']:g}, ⌀{x['dia']:g}" + where(x)
+        yield (f"line: {x['kind']} at z {x['z']:.10g}, ⌀{x['dia']:.10g}"
+               + where(x))
     if drawing.flow:
         yield f"flow: towards {'+' if drawing.flow > 0 else '-'}z"
     for t in drawing.tables:
@@ -153,10 +154,10 @@ def _table(drawing: partdim.Drawing):
         for r in t["rows"]:
             yield f"       {plain(r['text'])}" + where(r)
     for n in drawing.notes:
-        at = f"  at [{n['at'][0]:g}, {n['at'][1]:g}]" if n["at"] else ""
+        at = f"  at [{n['at'][0]:.10g}, {n['at'][1]:.10g}]" if n["at"] else ""
         yield f"note: {plain(n['text'])}" + at + where(n)
     sizes = {s: ", ".join(OPEN.get(
-        x["kind"], x["kind"].replace("_", " ") + " {:g}").format(
+        x["kind"], x["kind"].replace("_", " ") + " {:.10g}").format(
             round(x["value"], 3)) for x in o)
         for s, o in (drawing.open or {}).items()}
     if len(set(sizes.values())) == 1:
