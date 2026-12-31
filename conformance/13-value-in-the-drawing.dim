@@ -1,6 +1,5 @@
 // expect: error D04
-// status: today
-// message: „let“ ist keine Anweisung
+// rule: values belong to the part
 // part: ring.part
 partdim 0.1
 

@@ -1,6 +1,5 @@
 // expect: error D01
-// status: today
-// message: das Maß „l“ misst 29, der Wert ist 30
+// rule: a dimension named like a value measures it
 // part: ring.part
 partdim 0.1
 

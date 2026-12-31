@@ -13,7 +13,8 @@ from __future__ import annotations
 import math
 import re
 
-from partdim_expr import FUNKTIONEN, TeilFehler, TextFehler, Werte, rechne
+from partdim_expr import (FUNCTIONS as COMPUTED, PartError, TextError, Values,
+                          compute)
 
 MAX_TEXT = 500_000          # characters of a part
 
@@ -29,7 +30,7 @@ UNITS = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "deg": 1.0,
 STATEMENTS = {"param", "let", "sketch", "frame", "use", "check", "datum",
               "tolerance", "material", "planned", "com", "mass", "color",
               "designation", "bought", "made", "or"}
-FUNCTIONS = {k: FUNKTIONEN[k] for k in
+FUNCTIONS = {k: COMPUTED[k] for k in
              ("sin", "cos", "tan", "atan", "sqrt", "abs", "min", "max",
               "round")} | {
     "asin": lambda x: math.degrees(math.asin(x)),
@@ -38,15 +39,19 @@ FUNCTIONS = {k: FUNKTIONEN[k] for k in
     "floor": math.floor}
 
 
+def _wrong(line: int, message: str) -> TextError:
+    return TextError(f"part, line {line}: {message}", "D24")
+
+
 class _Reader:
     def __init__(self, text: str):
         if len(text) > MAX_TEXT:
-            raise TextFehler(f"das Teil hat mehr als {MAX_TEXT} Zeichen")
+            raise TextError(f"the part has more than {MAX_TEXT} characters",
+                            "D22")
         self.tokens, self.i, line = [], 0, 1
         for m in TOKEN.finditer(text):
             if m.lastgroup == "open":
-                raise TextFehler(f"Teil, Zeile {line}: der Text in "
-                                 "Anführungszeichen hört nicht auf")
+                raise _wrong(line, "the text in quotes does not end")
             if m.lastgroup:
                 self.tokens.append((m.lastgroup, m[0], line))
             else:
@@ -70,8 +75,8 @@ class _Reader:
         """The next token, which has to be one of ``texts`` or of a kind."""
         kind, text = self.peek()
         if text not in texts and kind not in texts:
-            raise TextFehler(f"Teil, Zeile {self.line()}: hier wird "
-                             f"{' oder '.join(texts)} erwartet, nicht „{text}“")
+            raise _wrong(self.line(), f"expected here: {' or '.join(texts)}, "
+                         f'not "{text}"')
         self.i += 1
         return text
 
@@ -92,11 +97,11 @@ class _Reader:
                 or self.peek(1)[1] in ("=", ":", "("):
             return
         if word in UNITS:
-            raise TextFehler(f"Teil, Zeile {self.line()}: die Einheit "
-                             f"„{word}“ steht nicht direkt hinter einer Zahl")
+            raise _wrong(self.line(), f'the unit "{word}" does not stand '
+                         "directly behind a number")
         if self.same_line():
-            raise TextFehler(f"Teil, Zeile {self.line()}: „{word}“ ist keine "
-                             f"Einheit von Partdown 2: {', '.join(UNITS)}")
+            raise _wrong(self.line(), f'"{word}" is no unit of Partdown 2: '
+                         + ", ".join(UNITS))
 
     def expression(self, ends=()) -> tuple:
         """``(expression, None)``, or ``(None, reason)`` where it holds more
@@ -135,18 +140,18 @@ class _Reader:
         text, reason = self.expression(ends)
         try:
             if text is None:
-                raise TextFehler(f"„{reason}“ ist keine Zahl")
+                raise TextError(f'"{reason}" is no number', "D24")
             return _number(text, values)
-        except TextFehler as e:
-            raise TextFehler(f"Teil, Zeile {line}: {e}") from None
+        except TextError as e:
+            raise _wrong(line, e.message) from None
 
 
 class _Names:
     """The values read so far, and ``pi`` unless the part names one so. A view:
     a copy for every binding would make a long part quadratic."""
 
-    def __init__(self, values: Werte):
-        self.values, self.ungelesen = values, values.ungelesen
+    def __init__(self, values: Values):
+        self.values, self.unread = values, values.unread
 
     def __contains__(self, name):
         return name in self.values or name == "pi"
@@ -155,22 +160,22 @@ class _Names:
         return self.values[name] if name in self.values else math.pi
 
 
-def _number(text: str, values: Werte):
-    x = rechne(text, _Names(values), FUNCTIONS)
+def _number(text: str, values: Values):
+    x = compute(text, _Names(values), FUNCTIONS)
     if isinstance(x, bool) or not isinstance(x, (int, float)):
-        raise TextFehler(f"„{text}“ ist keine Zahl")
+        raise TextError(f'"{text}" is no number', "D24")
     return x
 
 
 def values(text: str, overrides: dict | None = None) -> tuple:
     """``(values, tolerances, warnings)`` of a Partdown part, as
-    :func:`partdim.lesen` takes them. ``overrides`` replaces the default of a
+    :func:`partdim.read` takes them. ``overrides`` replaces the default of a
     ``param``, or gives the number of a ``let`` that cannot be read."""
-    r, out = _Reader(text), Werte()
+    r, out = _Reader(text), Values()
     given, computed = dict(overrides or {}), set()
     tolerances, warnings = {}, []
     if r.peek() != ("name", "partdown") or r.peek(1)[1] != "2":
-        raise TextFehler("das Teil beginnt nicht mit „partdown 2“")
+        raise TextError('the part does not begin with "partdown 2"', "D24")
     r.i = 2
     r.want("part")
     r.want("string")
@@ -179,7 +184,7 @@ def values(text: str, overrides: dict | None = None) -> tuple:
     while braces:
         kind, word = r.next()
         if kind == "end":
-            raise TextFehler("dem Teil fehlt eine schließende Klammer")
+            raise TextError("a closing bracket is missing in the part", "D24")
         if kind == "sign":
             braces += (word == "{") - (word == "}")
             brackets += (word in ("(", "[")) - (word in (")", "]"))
@@ -199,13 +204,13 @@ def values(text: str, overrides: dict | None = None) -> tuple:
             if fit := _fit(r):
                 tolerances[name] = {"fit": fit}
             else:
-                warnings.append(f"die Toleranz „{name}“ ist keine Passung "
-                                "und wird nicht gezeigt")
+                warnings.append(f'the tolerance "{name}" is no fit and is '
+                                "not shown")
     if wrong := sorted(set(given) & computed):
-        raise TeilFehler("Im Teil gerechnet, nicht einzugeben: "
-                         + ", ".join(wrong))
+        raise PartError("computed in the part, no input: " + ", ".join(wrong),
+                        "D24")
     if wrong := sorted(set(given) - set(out)):
-        raise TeilFehler("Unbekannte Eingaben: " + ", ".join(wrong))
+        raise PartError("unknown inputs: " + ", ".join(wrong), "D24")
     return out, tolerances, warnings
 
 
@@ -224,28 +229,29 @@ def _param(r: _Reader, out: dict, given: dict) -> tuple:
         value = given[name]
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
                 or not math.isfinite(value):
-            raise TeilFehler(f"{name}: {str(value)[:40]!r} ist keine Zahl")
+            raise PartError(f"{name}: {str(value)[:40]!r} is no number",
+                            "D24")
     if kind == "count" and value != int(value):
-        raise TeilFehler(f"{name}: {value:g} ist keine ganze Zahl")
+        raise PartError(f"{name}: {value:g} is no whole number", "D24")
     if low is not None and not low <= value <= high:
-        raise TeilFehler(f"{name}: {value:g} geht nicht, erlaubt ist "
-                         f"{low:g} bis {high:g}")
+        raise PartError(f"{name}: {value:g} is not allowed, only {low:g} to "
+                        f"{high:g}", "D24")
     return name, value
 
 
-def _let(r: _Reader, name: str, out: Werte, given: dict, computed: set):
+def _let(r: _Reader, name: str, out: Values, given: dict, computed: set):
     text, reason = r.expression()
     if text is not None:
         try:
             out[name] = _number(text, out)
             computed.add(name)
             return
-        except TextFehler as e:
-            reason = str(e)
+        except TextError as e:
+            reason = e.message
     if name in given:
         out[name] = given[name]
     else:
-        out.ungelesen[name] = reason
+        out.unread[name] = reason
 
 
 def _fit(r: _Reader) -> str | None:

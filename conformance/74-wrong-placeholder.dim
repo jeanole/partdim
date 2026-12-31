@@ -1,0 +1,6 @@
+// expect: error D14
+// rule: a placeholder is a name and a format
+// part: ring.part
+partdim 0.2
+
+note "{da:e}"

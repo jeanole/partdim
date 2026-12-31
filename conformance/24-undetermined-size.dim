@@ -1,9 +1,11 @@
-// expect: error D09
-// status: proposed
-// message: the shape has sizes no dimension gives: diameter 26, position z = 12
-// today: accepted
-// part: stepped.part
-partdim 0.1
+// expect: ok
+// rule: sizes no dimension gives are listed
+// part: stepped-shape.json
+// shows: l | length | 30 | 30.0
+// shows: da | diameter | 18 | ⌀18.0
+// shows: d | diameter | 10 | ⌀10.0
+// open: diameter 26, z 12.25
+partdim 0.2
 
 point A = [db/2, 0]
 point S = [db/2, b]

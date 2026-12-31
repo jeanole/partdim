@@ -1,0 +1,9 @@
+// expect: ok
+// rule: an arc of the outline is dimensioned by its radius
+// part: rounded.json
+// adds: auto.d1 | diameter | 40 | ⌀40.0
+// adds: auto.l1 | length | 50 | 50.0
+// adds: auto.r1 | radius | 5 | R5.0
+partdim 0.2
+
+extra auto

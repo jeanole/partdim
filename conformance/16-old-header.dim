@@ -1,0 +1,6 @@
+// expect: error D04
+// rule: 0.1 has no tables
+// part: ring.part
+partdim 0.1
+
+table marking "Marking"

@@ -1,0 +1,14 @@
+// expect: ok
+// rule: the closing angle of a chain stands in parentheses
+// part: cross-holes.json
+// shows: holes.1 | around | 90 | 90.0°
+// shows: holes.2 | around | 200 | 200.0°
+// shows: holes.3 | around | 70 | (70.0°)
+// shows: between | around | 70 | 70.0°
+// shows: lean | hole | 4 | ⌀4.0
+// open: diameter 30, diameter 80, z 60, position 20, position 16.905
+partdim 0.2
+
+dim holes: angles around top, side, slanted
+dim between: angle side to top
+dim lean: dia slanted

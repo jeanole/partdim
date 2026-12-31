@@ -1,6 +1,5 @@
-// expect: error
-// status: today
-// message: nested.json
+// expect: error D24
+// rule: part data that cannot be read
 // part: refused/nested.json
 partdim 0.1
 

@@ -1,0 +1,22 @@
+// expect: ok
+// rule: each repeats, # is the number of the row, when leaves out
+// part: rows.json
+// shows: w2 | around | 90 | 90.0°
+// open: diameter 30, diameter 80, z 40, hole 6, position 12
+// row: taps | 1: HP
+// row: taps | 2: LP
+// note: line 1
+// note: line 2
+partdim 0.2
+
+table taps "Taps"
+each t in taps {
+  row taps "{t.nr}: {t.tag}"
+  dim w#: angle tap_# to up when t.w != 90
+}
+when none_yet != none {
+  note "left out"
+}
+each i in 1..2 {
+  note "line {i}"
+}

@@ -1,6 +1,5 @@
 // expect: error D01
-// status: today
-// message: der Wert '30' ist keine Zahl
+// rule: a dimension cannot measure a text
 // part: refused/number-as-text.json
 partdim 0.1
 

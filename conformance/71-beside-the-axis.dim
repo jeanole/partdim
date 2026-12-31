@@ -1,0 +1,6 @@
+// expect: error D24
+// rule: a cross hole meets the axis of the part
+// part: refused/beside-the-axis.json
+partdim 0.2
+
+extra auto

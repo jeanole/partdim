@@ -1,117 +1,126 @@
-# PartDim
+# PartDim 0.2
 
-**Draft 0.1.** PartDim is a small text language that says *what* a drawing of a part
-shows: which sizes are dimensioned, from which points, on which side, and what the
-note says. It does not say where a dimension line goes; the renderer decides that.
+PartDim is a small text language that says *what* the drawing of a turned part shows:
+which sizes, holes, notes and tables. It does not say where a dimension line goes; the
+program that draws decides that.
 
-Marks used below: **[today]** is implemented in the current interpreter and covered by
-a case in `conformance/`. **[proposed]** is not implemented; its syntax may change.
+This page defines the language. What the tool in this repository does not do is said
+where it matters and listed in [section 10](#10-not-implemented-not-covered).
 
 ## 1. Scope
 
-A PartDim text is a file of its own. It stands beside the file of the part, which is
-written in another language, for example Partdown.
-
 | File | Holds |
 |---|---|
-| the part, e.g. `bush.part` | values and the solid |
-| **the drawing, `bush.dim`** | what an annotated 2D drawing of it shows |
+| the part, e.g. `flange.json` or `bush.part` | values, and the shape as data |
+| **the drawing, `flange.dim`** | what a dimensioned 2D drawing of it shows |
 
-- PartDim never computes a new value and never changes the shape. A size or an edge
-  that is missing belongs in the part.
-- PartDim does not say how the values came about. It takes names with values (§2).
-- Partdown describes solids and has no drawing. PartDim adds nothing to a Partdown
-  file: the part stays as any Partdown program accepts it.
-- Out of scope: title block, sheet size, scale selection, parts list, hand edits.
-  They belong to the sheet around the drawing.
-- Version 0.1 covers turned parts: one longitudinal view, axis horizontal.
+- PartDim never computes a new value of the part and never changes its shape.
+- It never states a tolerance. A tolerance belongs to the part, not to one of its
+  drawings; the dimension that measures the size prints it ([section 7](#7-tolerances)).
+- Version 0.2 covers turned parts with holes along the axis, across it or slanted.
+  Views: one longitudinal section with the axis horizontal, one end view, enlarged
+  details.
+- Out of scope: title block, sheet size, scale, parts list, hand edits. They belong to
+  the sheet around the drawing.
 
-## 2. Interface
+A host application may keep the same statements inside a text of its own, as a block
+`dim { … }`. The block then takes the place of the header line; nothing else changes. The
+tool here reads files only.
 
-What PartDim receives. Lengths in mm, angles in degrees.
+## 2. The part as data
 
-| Input | Form | Status |
-|---|---|---|
-| `values` | name → number, text, boolean or `none` | today |
-| `points` | name → `(r, z)`, already named by the part | today |
-| `tolerances` | name → a fit class, or upper and lower deviation | today |
-| `profile` | closed half section, list of `(r, z)`, `r ≥ 0`, `z` along the axis | today, drawing program |
-| `threads` | per end: inside/outside, `z`, direction, `depth`, `crest`, `root`, `taper`, `limit`, designation | today, drawing program |
-| `profile` arcs | `(r, z, bulge)`, bulge = tan(sweep / 4) | proposed |
-| `patterns` | id → count, pitch diameter, hole diameter, start angle, `z` from/to | proposed |
+Lengths in mm, angles in degrees. In a JSON file each input is a key; in Python it is an
+argument of `partdim.read`. All may be left out.
 
-The interpreter in this repository takes the first three. The profile and the threads
-matter to a program that draws or checks against the shape. Such a program also knows
-which faces a tolerance holds for, whether it is a diameter or a length, and its size.
+| Key | Form |
+|---|---|
+| `values` | name → number, text, `true`, `false`, `null`; a list or an object of those; or a table, a list of objects with the same keys |
+| `points` | name → `[r, z]`: distance from the axis, position along it |
+| `frames` | name → `{"origin": [x, y, z], "axis": [x, y, z]}` |
+| `profile` | the closed half section **without the holes**: a list of corners `[r, z]` or `[r, z, bulge]` |
+| `holes` | a list of `{"origin": …, "axis": …, "steps": [[t0, r0, t1, r1], …], "blind": false}` |
+| `threads` | a list of objects with `crest` and `root`, both diameters |
+| `tolerances` | name → see [section 7](#7-tolerances) |
 
-### 2.1 Values from a Partdown part
+- **Coordinates.** The part turns about z. `r` is √(x² + y²). An angle around the axis
+  counts from +x (right) counterclockwise, seen from +z; +y is up.
+- **`profile`** runs once around, in either direction, with `r ≥ 0`; the last corner joins
+  the first. `bulge` belongs to the piece that begins at its corner: tan(sweep / 4) of an
+  arc, positive counterclockwise, 0 for a straight piece.
+- **`holes`**: each step is a cylinder or cone of radius `r0` at distance `t0` from `origin`
+  along `axis`, to `r1` at `t1`. The hole's diameter is that of its smallest cylinder.
+  `blind` says that it ends inside the part. The axis of a hole is either parallel to the
+  part's axis or meets it; one that runs past it is refused. Holes need a `profile`; without
+  the key there are none.
+- **`frames`**: a frame on the axis stands for the plane face at its z; one on the axis of a
+  hole, pointing along it, stands for that hole.
+- **`threads`**: a point on the crest or root of a thread counts as on the shape. Other keys
+  of a thread are passed over.
+- An unknown key, `NaN`, an infinite number, a number above 1e15 (a length above 100 000)
+  and deeper nesting are refused.
 
-The command `partdim` reads a Partdown 2 part to this extent:
+### 2.1 Without a shape
 
-- `param` with its default and range; another value may be given from outside, inside
-  the range;
-- `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad,
-  g, kg, `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max
-  round floor`;
-- `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")`.
+With values and points alone, every measure taken from points works. A statement that needs
+more is an error that names the missing key (D21). What only the shape can check (D10, D09)
+is skipped, with one warning.
 
-Everything else is passed over. A `let` that is no such number is unread: a statement
-that uses its name is an error, and a dimension of its name is a warning, because it
-could not be compared. Other tolerances are a warning. The part is not checked.
+### 2.2 Values from a Partdown part
 
-Two things are refused all the same: a word in the place of a unit that is none in
-Partdown 2 (`1 inch`), which would otherwise be read as a bare number, and a part of
-more than 500 000 characters. Masses are in grams.
+The command also reads numbers from a Partdown 2 file, and nothing else of it:
 
-### 2.2 Values as JSON
+- `param` with its default and range;
+- `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad, g, kg,
+  `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max round floor`;
+- `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")`, as a fit without its place.
 
-An object with `values`, and optionally `points` and `tolerances`, each an object by
-name. A point is `[r, z]`. A tolerance is `{"fit": "H7"}` or
-`{"plus": 0.2, "minus": 0.1}` for +0.2 and −0.1. `NaN`, an infinite number, a value
-that is itself a list or an object, and a file nested too deeply to read are refused.
-
-### 2.3 Result
-
-What PartDim returns: the list of measures (name, kind, points, value, printed text,
-tolerance), the lines across the axis, the note, and from them a drawing in which every
-annotation carries its name. Other tools refer to annotations by that name, so a name
-is a contract: renaming a dimension is a breaking change of the text.
+A `let` that is no such number is unread: using it is an error, and a dimension of its name
+is a warning. The part is not built and not checked. Such a file gives no shape. A word in
+the place of a unit that is none in Partdown 2 (`1 inch`) and a file of more than 500 000
+characters are refused.
 
 ## 3. Grammar
 
-The first line is the header. After it stands one statement per line. A line continues
-while a bracket is open or if it ends in `=` or `,`. `//` outside a string starts a
-comment. Productions marked `(* P *)` are proposed.
+The first line is the header. After it stands one statement per line. A line continues while
+a bracket is open or if it ends in `=` or `,`. `//` outside a string starts a comment.
 
 ```ebnf
-file       = "partdim" version { statement [ "when" expr ] } ;
-version    = "0.1" ;
-statement  = point | dim | cross | note
-           | given | finish | view ;                           (* P *)
+file       = "partdim" "0.2" { item } ;
+item       = statement [ "on" sheet ] [ "when" expr ]
+           | "each" name "in" ( expr | expr ".." expr ) "{" { item } "}"
+           | "when" expr "{" { item } "}" ;
+sheet      = "workshop" | "customer" ;
+statement  = short | dim | point | view | mark | finish | flow | cross | note
+           | table | row | extra ;
 
-point      = "point" name "=" "[" expr "," expr "]" ;          (* [r, z] *)
-dim        = "dim" name ":" measure { qualifier } [ string ] ;
-measure    = length | diameter | angle
-           | radius | chamfer | pitch ;                        (* P *)
-length     = name "to" name ( "above" | "below" ) ;
-diameter   = "dia" name ( "left" | "right" ) ;
-angle      = "angle" name "from" name "to" name ;
+short      = "dim" [ "dia" | "hole" ] ref { "," ref } [ "ref" ] [ "in" name ] ;
+dim        = "dim" ref ":" measure [ string ] [ "ref" ] [ "in" name ] ;
+measure    = ref "to" ref [ "above" | "below" | "left" | "right" ]
+           | "dia" ref [ "left" | "right" ]
+           | "angle" ref "from" ref "to" ref          (* at a corner *)
+           | "angle" ref "to" ref                     (* around the axis *)
+           | "angles" "around" ref "," ref { "," ref } [ "from" ref ]
+           | "chamfer" ref ;
+
+point      = "point" ref "=" "[" expr "," expr "]" ;              (* [r, z] *)
+view       = "view" name "=" "detail" "(" "at" ":" ref "," "dia" ":" expr
+             [ "," "scale" ":" expr ] ")" ;
+mark       = "mark" "ring" "(" "dia" ":" expr "," "count" ":" expr
+             [ "," "start" ":" expr ] ")" ;
+finish     = "finish" ref "ra" expr [ string ] [ "in" name ] ;
+flow       = "flow" ref "to" ref ;
 cross      = "cross" ( "hidden" | "center" ) "at" expr "(" "dia" ":" expr ")" ;
-note       = "note" string ;
+note       = "note" string [ "at" ref [ "in" name ] ] ;
+table      = "table" name string ;
+row        = "row" name string ;
+extra      = "extra" ( "auto" | "none" ) ;
 
-qualifier  = "ref" | "digits" digit | "times" expr ;           (* P *)
-radius     = "radius" name ;                                   (* P *)
-chamfer    = "chamfer" name "from" name "to" name ;            (* P *)
-pitch      = "pitch" name ;                                    (* P: of a pattern *)
-given      = "given" ( "dia" name | name "to" name
-           | "angle" name "from" name "to" name ) "by" string ; (* P *)
-finish     = "finish" name "to" name "ra" expr ;               (* P *)
-view       = "view" name ":" ( "section" | "end" ( "up" | "down" ) )
-           | "view" name ":" "detail" name "radius" expr "scale" expr ; (* P *)
-
-name       = letter { letter | digit | "_" } ;
-string     = '"' { character | "{" name [ ":" format ] "}" | "%%c" } '"' ;
+ref        = name [ "#" | "{" expr "}" ] ;
+name       = ( letter | "_" ) { letter | digit | "_" } ;
+string     = '"' { character | "{" name [ "." name ] [ ":" format ] "}"
+                 | "<>" | "%%c" | "%%d" } '"' ;
 format     = [ "." ] [ digit ] ( "f" | "g" ) ;
+
 expr       = either [ "if" either "else" expr ] ;
 either     = both { "or" both } ;
 both       = negation { "and" negation } ;
@@ -119,172 +128,276 @@ negation   = "not" negation | comparison ;
 comparison = sum { ( "<" | "<=" | ">" | ">=" | "==" | "!=" | "in" | "not" "in" ) sum } ;
 sum        = product { ( "+" | "-" ) product } ;
 product    = factor { ( "*" | "/" ) factor } ;
-factor     = "-" factor | number | text | "true" | "false" | "none" | name
-           | function "(" [ expr { "," expr } ] ")"
-           | "[" [ expr { "," expr } ] "]" | "(" expr ")" ;
+factor     = "-" factor | base { "." name | "[" select "]" } ;
+base       = number | text | "true" | "false" | "none" | name
+           | function "(" [ expr { "," expr } | loop ] ")"
+           | "[" [ expr { "," expr } | loop ] "]" | "(" expr ")" ;
+loop       = expr "for" name "in" expr [ "if" expr ] ;
+select     = expr | [ expr ] ":" [ expr ]             (* one entry, some *)
+           | name ":" expr { "," name ":" expr } ;    (* the rows that match *)
 function   = "sin" | "cos" | "tan" | "atan" | "sqrt" | "abs" | "min" | "max"
-           | "round" | "first" ;
+           | "round" | "floor" | "first" | "len" | "sum" | "any" | "all"
+           | "join" | "number" ;
 text       = '"' { character } '"' ;
 ```
 
-`letter` is `a`–`z`, `A`–`Z`. Angles are in degrees. `a < b < c` compares both pairs.
-`round(x, n)` keeps n decimals. `first(…)` is the first argument that is not `none`.
-A `name` in an expression is a value of the part. A point must be declared above the
-statement that uses it. The order of statements has no other meaning.
+`letter` is `a`–`z`, `A`–`Z`. A `name` in an expression is a value of the part. Angles are in
+degrees. `a < b < c` compares both pairs. `round(x, n)` keeps n decimals, `first(…)` is the
+first argument that is not `none`, `join(", ", list)` a text, `number("12")` a number or
+`none`. `rows.nr` is a column as a list, `rows[nr: 2]` the rows whose `nr` is 2.
+
+**Repeating.** `each r in rows { … }` runs its statements once per row or entry, `each i in
+1..4` once per number. Inside, `tap_#` is the name with the number of the turn: the row's
+`nr` if it has one, the number itself, else 1, 2, 3 …. `tap_{r.nr + 1}` computes one. Outside
+of `each`, `tap_#` in a `dim` stands for all frames `tap_1`, `tap_2`, … in order.
+
+**Order.** A point, a table and a detail stand above the statements that use them. The order
+has no other meaning.
+
+**`when`.** A statement that does not apply still has to be written correctly, but the points
+and values it names need not exist.
 
 ## 4. Statements
 
-**`point A = [r, z]`** [today] names a position in the half section.
+**`point A = [r, z]`** names a place in the half section. Points and frames are used alike.
 
-**`dim n: A to B below|above`** [today] is the axial distance |z(A) − z(B)|. The radii
-only decide where the extension lines start. The order of A and B does not matter.
+**`dim l, c`** dimensions the lengths whose value is `l` and `c`; **`dim dia d, k`** the
+diameters: a hole, a turned surface, a pitch circle or the end of a cone. The value is looked
+up on the shape; if it is not there, that is an error (D15). A length found twice, such as the
+depth of a recess on both sides, is shown twice, the second as `c.2`. Equal holes are shown
+once, with their count.
 
-**`dim n: dia A left|right`** [today] is the diameter 2·r(A), its dimension line
-standing beyond that end of the part.
+**`dim hole f`** gives everything about the hole at frame `f`: `f.d`, its diameter with the
+count of equal holes; `f.circle`, its pitch circle, or `f.position`, where its axis leaves the
+shape, from the nearer end face; `f.pitch`, the angle to the next one, if three or more are
+evenly spaced.
 
-**`dim n: angle P from Q to R`** [today] is the angle at P between PQ and PR, at most
-180°, in either order of Q and R.
+**`dim n: A to B`** is the distance along the axis. With `left` or `right` it is the distance
+across the axis, |r(A) − r(B)|, also without a side if one of them is a hole along the axis.
 
-**String after a measure** [today] replaces the printed number. [proposed] `<>` in
-the string stands for the measured value (`"SW <>"`), and a string without `<>` is
-only allowed for a thread designation (D11).
+**`dim n: dia A`** is 2·r(A), or the diameter of the hole at frame A with its count.
 
-**`cross hidden|center at z (dia: d)`** [today] draws a line across the axis of length
-d, dashed or dash-dotted: a shoulder inside a bore, a boundary between two zones.
+**`dim n: angle P from Q to R`** is the angle at P, at most 180°.
 
-**`note "…"`** [today] adds one line to the note under the drawing. `{name:g}` inserts
-a value, `%%c` is ⌀.
+**`dim n: angle f to g`** is the angle around the axis between two frames, as the end view
+shows it, at most 180°. `up`, `down`, `left`, `right` are directions, too. If the part has a
+value `n` that is the other way around, that one is shown.
 
-**`… when condition`** [today] makes any statement conditional. An inactive statement
-is read but its names are not looked up.
+**`dim n: angles around f, g, …`** is a chain once around, counterclockwise from the first:
+`n.1`, `n.2`, …. Equal directions count once. The last angle closes the circle and stands in
+parentheses; between two directions only one angle is shown, as `n`. `from up` adds `n.from`,
+where the first one lies, unless one of them lies there.
 
-**Tolerances** [today] are not written here. They belong to the part, not to one of its
-drawings. They come with the values (§2) and the dimension of the same name prints
-them: `Ø20 H7`, `30 ±0.2`, `40` with upper and lower deviation. A tolerance no dimension
-shows is a warning. A dimension without one prints none; which general tolerance
-applies is for the sheet to say. Dimension and tolerance of one name must measure the
-same; only a program that knows the shape can check that (case `28`).
+**`dim n: chamfer A`** is the bevelled edge at A, printed `1.0x45°`: its length along the axis
+and the angle to the axis.
 
-**`ref`** [proposed] marks an auxiliary dimension. It prints in parentheses, carries
-no tolerance and does not count in D08 and D09.
+**A string after a measure** is printed in place of the number. `<>` in it stands for the
+number.
 
-**`digits n`** [proposed] sets the number of decimals. Without it: one decimal, as
-today, and two where the size is fixed to the hundredth (1.25).
+**`ref`** marks an auxiliary dimension. It is printed in parentheses.
 
-**`times n`** [proposed] prints `n x` before the value, for equal features.
+**`view Z = detail(at: P, dia: 8)`** draws the circle around P enlarged. Without `scale` the
+drawing program chooses one. A length, an angle, `finish` or `note … at` with `in Z` stands
+there and lies inside the circle.
 
-**`given dia A by "table 1"`** [proposed] states that a size is fixed elsewhere: in
-the note, by a standard, by symmetry. It draws nothing and satisfies D09. Real sheets
-need it: a coupling whose bore stands in the note is complete, but only a reader
-knows that.
+**`finish A ra 3.2 "both sides"`** puts a surface symbol at A.
 
-**`dim n: radius A`** [proposed] is the radius of the profile arc through A.
-**`chamfer P from Q to R`** prints `length x angle`. **`pitch h`** is the pitch
-circle of pattern `h` in an end view.
+**`mark ring(dia: k, count: 8, start: 22.5)`** draws short ticks on a circle of the end view,
+e.g. where the bolts of a flange sit.
 
-**`finish A to B ra 3.2`** [proposed] puts a surface symbol on that edge.
+**`flow a to b`** is the direction of flow along the axis. **`cross`** draws a line of length
+`dia` across the axis, dashed or dash-dotted.
 
-**`view`** [proposed] adds an end view or an enlarged detail. Without any `view` the
-drawing is the one longitudinal view of today.
+**`note "…"`** adds a line under the drawing, **`note "…" at A`** a text with a leader. In a
+string `{name}` inserts a value, `{r.tag}` one of a row, `{name:g}` a number without trailing
+zeros, `{name:.1f}` one with one decimal; `%%c` is ⌀ and `%%d` is °.
 
-## 5. Layout
+**`table marking "Marking|on the rim"`** adds a framed table, `|` parting title and subtitle.
+**`row marking "DN {dn}"`** is its next line. What an order says and the shape does not
+(material, serial number) comes as further values.
 
-The text gives the side; the renderer gives the position. [today]
+**`extra auto`** lets every size be added that the shape still leaves open; `extra none`, the
+default, adds nothing ([section 5](#5-named-and-added-dimensions)).
 
-1. Lengths of one side are sorted by value and each goes into the innermost row in
-   which neither its line nor its text meets another. Chained lengths share a row.
-2. Diameters of one side stand side by side, the smallest next to the part.
-3. Angles stand outside their legs. The note stands below the lowest row.
-4. Threads need no statement. They are drawn after ISO 6410-1: root line thin, limit of
-   the thread thick.
+**`on workshop`**, **`on customer`** limits a statement to one sheet. Without it, it holds for
+both. The same name may stand once on each. `point` and `flow` take no sheet.
 
-Rule 2 does not look at text width yet, so a diameter with a long text can hit its
-neighbour's extension line (case `14`). A conforming renderer must avoid this
-**[proposed]**.
+## 5. Named and added dimensions
 
-## 6. Constraints
+1. Every dimension the text names is on its sheet. A drawing program never drops one for lack
+   of room (D16).
+2. `extra auto` adds what is still open. An added dimension never repeats a named one and never
+   closes a chain. Added ones are named `auto.d1`, `auto.l1`, `auto.chamfer1`, `auto.r1`,
+   `auto.hole1`, `auto.circle1`, `auto.position1`, `auto.pitch1`, `auto.angle1`.
+3. Sizes nothing determines are listed as `open`, not printed on the sheet.
+4. The same text and data always give the same dimensions.
 
-A text is valid if, for every permitted input, it satisfies all of these. "Checked"
-says whether the interpreter does so now. Messages of today are quoted as they are.
+What is added, in this order: each turned diameter once, the overall length, chamfers up to
+3 mm (or 3 % of the part), the radii of arcs, steps from the nearer end face, the ends of
+cones, then for the holes diameter, pitch circle or position, pitch, and the angles between
+single ones, the largest gap left out.
 
-| Id | Rule | Checked | Message |
-|---|---|---|---|
-| D01 | A dimension named like a value measures that value (±0.01, more at an angle with very short legs); a value that is no finite number, such as the text `"30"`, is an error | yes | `das Maß „l“ misst 29, der Wert ist 30` |
-| D02 | Every point used is declared above | yes, active statements only | `kein Punkt „Q“` |
-| D03 | Every statement matches the grammar | yes | `„dim l: A to B left“ ist nicht zu lesen` |
-| D04 | The file holds only PartDim statements | yes | `„let“ ist keine Anweisung von PartDim` |
-| D05 | No text meets another text, the outline, the axis or a foreign dimension line | separate run over all choices | `„d“ trifft „linie da“` |
-| D06 | Among active statements each point and each dimension name occurs once, ignoring case | yes | `das Maß „l“ gibt es schon` |
-| D07 | A measure is not degenerate: length and diameter > 0, legs of an angle not collinear | yes | `das Maß „w“ misst nichts` |
-| D08 | No size is fixed twice: no closed chain without a `ref` | no | `dimension "rest" closes the chain l, b; mark one of them ref` |
-| D09 | Every size of the shape is fixed by a dimension, a thread designation or `given` | no | `the shape has sizes no dimension gives: diameter 26, position z = 12` |
-| D10 | Every measured point lies on the outline | no | `dimension "t" ends at Q [7, 12], which is not on the shape` |
-| D11 | A replacing text does not hide the value | no | `dimension "da": the text replaces the measured value; use <> for it` |
-| D12 | The printed number equals the value; rounding must be asked for with `digits` | no | `dimension "b" is 1.25 but prints as 1.2; add digits 2` |
-| D13 | Names are ASCII | yes | `„dim maß: …“ ist nicht zu lesen` |
-| D14 | A placeholder in a string is well formed | yes | `„{x:e}“ ist kein Platzhalter` |
-| D15 | The first line names the language and a version the interpreter knows | yes | `eine PartDim-Datei beginnt mit „partdim 0.1“` |
+**How it is decided.** Unknown are the positions z and radii r of the profile's corners and the
+centres and radii of its arcs; one z is held, r = 0 is known. Every dimension without `ref` is
+one equation: a length z_B − z_A = v, a diameter 2·r_A = v, an angle linear in small changes of
+its three points. A dimension is added only if it raises the rank. An unknown that is not in the
+row space at the end is open.
 
-D01 to D04, D06, D07 and D13 to D15 are errors. D08 to D12 should start as warnings,
-because existing texts were written without them. D05 is a finding per choice of
-inputs.
+Two sizes that are equal by coincidence for one set of values look like one. Look at several.
 
-### 6.1 Deciding D08 and D09
+## 6. Result
 
-Take as unknowns the axial positions zᵢ and radii rⱼ of the profile's corners, plus
-each thread's depth. Equal coordinates are one unknown; r = 0 is known; one zᵢ is held.
-Every dimension without `ref`, and every `given`, is one equation:
+`partdim FILE --json` prints one object; `partdim.read` returns the same as attributes.
 
-- length: z_B − z_A = v; diameter: 2·r_A = v;
-- angle: linear in small changes of its three points (one row of the Jacobian).
+| Key | Holds |
+|---|---|
+| `dimensions` | the named ones, in the order of the text |
+| `added` | sheet → dimensions from `extra auto`; empty without a profile |
+| `open` | sheet → list of `{"kind", "value"}`; `null` without a profile |
+| `lines` | `kind` (`hidden`, `center`), `z`, `dia`, `sheet` |
+| `notes` | `text`, `at` (`[r, z]` or `null`), `name`, `detail`, `sheet` |
+| `finishes` | `ra`, `text`, `at`, `name`, `detail`, `sheet` |
+| `details` | `name`, `at`, `dia`, `scale` or `null`, `sheet` |
+| `marks` | `dia`, `count`, `start`, `sheet` |
+| `tables` | `name`, `head` (title, subtitle), `rows` of `text`, `sheet`; `sheet` |
+| `flow` | 1 towards +z, −1 towards −z, or `null` |
+| `extra` | sheet → whether `extra auto` holds |
+| `warnings` | texts |
 
-Add them in the order of the text. If the rank does not grow, the dimension violates
-D08. At the end, an unknown whose unit vector is not in the row space violates D09.
+`sheet` is `workshop`, `customer` or `null` for both. Every dimension has `name`, `kind`,
+`value`, `printed` (without the tolerance), `text` (the string of the statement), `side`,
+`sheet`, `ref`, `detail` and `tolerance` (or `null`). Beside these:
 
-A trial of this method, without thread depths, gave the expected verdicts on the
-conformance cases. On three real turned parts D08 never fired. D09 fired on all three,
-because part of their sizes stands only in the note; hence `given`.
+| `kind` | Keys |
+|---|---|
+| `length`, `across` | `points`, the two ends by z or by r; `holes`, the index of the hole each stands for, or `null` |
+| `diameter` | `points`, one |
+| `angle` | `points`: the corner and its two legs |
+| `around` | `from`, the direction it starts at, counterclockwise; `chain`, the name of its chain |
+| `hole` | `hole`, the index of one of them; `count` |
+| `pitch_circle` | `hole` |
+| `chamfer` | `points`, `angle`, `count` |
+| `radius` | `points`, `bulge`; only added |
 
-Limits: two sizes that are equal by coincidence for one input look like one. Run the
-check over several inputs and report a violation if any of them shows it.
+One decimal is printed, two where a size is fixed to the hundredth (1.25). A computed size is
+rounded to one. Other tools refer to a dimension by its name, so a name is a contract.
 
-## 7. Relation to standards
+## 7. Tolerances
 
-Only the rules PartDim relies on. The standards themselves were not at hand for this
-draft; verify every line against the current text before a release.
+| Data | Printed |
+|---|---|
+| `{"fit": "H7"}` | H7 |
+| `{"plus": 0.2, "minus": 0.2}` | ±0.2 |
+| `{"plus": 0, "minus": 0.1}` | +0/−0.1 |
 
-| Topic | Standard | Confidence |
+`plus` is added, `minus` subtracted; if both limits lie above the size, `minus` is negative.
+
+A tolerance may say where it holds: `"size": P` for the diameter at P, `"distance": [P, Q]` for
+the length between two faces, each P a name or `[r, z]`. That needs the profile. `"nominal":
+27` beside `plus` and `minus` is the size to print where the shape is built elsewhere inside
+the tolerance. A fit needs a diameter. The diameter of a hole beside or across the axis is not
+covered.
+
+A dimension prints the tolerance of its own name, ignoring case. If there is none and it has no
+string, it prints the one that holds for the same faces, whatever its name. A tolerance that no
+dimension shows is a warning; so is a fit for a bore on an outside face, or the reverse.
+
+## 8. Rules
+
+The id stands behind every message, as in `line 8: the dimension "l" measures 29, the value is
+30 [D01]`, and in `rule` of the exception.
+
+| Id | Rule | Checked here |
 |---|---|---|
-| Auxiliary dimensions in parentheses, without tolerance | ISO 129-1 | high |
-| Each size indicated once, no closed chain | ISO 129-1, general practice | medium: wording to be checked |
-| Thread: crest thick, root thin, limit of full thread thick; end view about ¾ circle | ISO 6410-1 | high |
-| General tolerances for lengths and angles, classes f, m, c, v | ISO 2768-1 | high |
-| Geometrical general tolerances: ISO 2768-2 replaced by ISO 22081 | – | medium |
-| Surface texture symbols: ISO 1302 replaced by ISO 21920-1 | – | medium |
-| Decimal comma on drawings (today a point is printed) | ISO 129-1 | low |
+| D01 | A dimension named like a value measures it, to 0.01 (more at an angle with short legs) | yes |
+| D02 | Every name used exists: value, point, frame, hole, detail, table, column | yes |
+| D03 | Every statement, and the header, matches the grammar | yes |
+| D04 | The text holds only statements of its version | yes |
+| D05 | No text meets another text, the outline, the axis or a foreign dimension line | drawing |
+| D06 | Each point, table and detail occurs once, and each dimension once per sheet, ignoring case | yes |
+| D07 | A measure is not zero, and the legs of an angle do not lie on one line | yes |
+| D08 | No size is fixed twice: no closed chain without a `ref` | no; added dimensions never do |
+| D09 | Every size of the shape is determined | listed as `open` |
+| D10 | Every measured point lies on the shape | yes |
+| D11 | A string does not hide a number that contradicts it | no |
+| D12 | A size fixed to the hundredth is printed with two decimals | yes |
+| D13 | Names are ASCII | yes, as D03 |
+| D14 | A placeholder in a string is well formed and fits its value | yes |
+| D15 | A named size exists on the shape | yes |
+| D16 | Every named dimension is on the sheet | drawing |
+| D17 | No two dimensions can be read as one | drawing |
+| D18 | One size has one tolerance | yes |
+| D19 | What stands in a detail lies in its circle | yes |
+| D20 | A dimension and a tolerance of one name measure the same, and the size lies inside | yes |
+| D21 | The data a statement needs is given | yes |
+| D22 | The text keeps to the limits below | yes |
+| D23 | An expression can be computed, and its value fits its place | yes |
+| D24 | The part data is as section 2 says | yes |
 
-A part with a bore is drawn as a full section: the cut faces hatched, behind them the
-visible edges of the bore at its end faces and shoulders. A solid part is drawn from
-outside, unhatched. Edges and hatching follow from the form; the text states neither.
+"Drawing" means that only a program that draws can tell; D05 and D17 depend on the values, so it
+should look at several. In 0.2 a point counts as on the shape for a length if a corner has its z,
+and for a diameter if a corner has its r: a length may end beyond a chamfered corner.
 
-## 8. Conformance
+**Limits.** 600 lines, 120 dimensions, 100 notes, 40 finishes and notes with a place, 100 lines,
+12 details, 12 marks, 200 rows, 200 turns of a count, blocks 20 deep, 500 corners, 200 holes, 500
+frames. All work is counted, not timed, so a text is refused everywhere or nowhere.
 
-`conformance/*.dim` are complete PartDim files. The part each one belongs to stands in
-`conformance/parts/`, as Partdown or as JSON values. The comment lines at the top say
-what must happen:
+## 9. Drawing
+
+For a program that draws. None of this is in this repository.
+
+1. Lengths of one side are sorted by value; each goes into the innermost row in which neither
+   its line nor its text meets another. Chained lengths share a row. A side that is not stated
+   is the program's to choose.
+2. Two dimensions on one row may touch at their ends and never overlap. No extension line ends
+   on a dimension line it does not belong to.
+3. The section shows one hole of each kind, turned into the plane. Its angle is read in the end
+   view, which is drawn only for a part with holes.
+4. A part with a bore is drawn as a full section: cut faces hatched, behind them the visible
+   edges. A solid part is drawn from outside.
+5. Threads need no statement. They are drawn after ISO 6410-1.
+6. Added dimensions come last. They never move or crowd a named one and are left out where there
+   is no room.
+
+The standards these rules lean on were not at hand; check each against its current text.
+
+| Topic | Standard |
+|---|---|
+| Auxiliary dimensions in parentheses, equal features as `n x`, each size once | ISO 129-1 |
+| Features turned into the section plane | ISO 128-3 |
+| Threads | ISO 6410-1 |
+| Surface symbols | ISO 21920-1, formerly ISO 1302 |
+
+## 10. Not implemented, not covered
+
+- **Not in this tool:** drawing, and so D05, D16 and D17; building a solid or finding holes in
+  one, which is why they come as data; D08 and D11.
+- **Not in the language:** parts that are not turned, holes that run past the axis, hexagons,
+  weld symbols, form and position tolerances, sections along another plane, a named measure of
+  a radius (the added one exists), assemblies.
+
+## 11. Version 0.1
+
+A file that begins with `partdim 0.1` is read as before and gives the same numbers. It has
+`point`, `dim`, `cross` and `note`, each perhaps with `when`; a length states `above` or `below`
+and a diameter `left` or `right`. Everything else is refused in it (D04, D03). The shape is not
+looked at, also if it is given.
+
+## 12. Conformance
+
+`conformance/*.dim` are complete files; the part of each stands in `conformance/parts/`. The
+comment lines at the top say what must happen: accepted with these dimensions, or refused by
+this rule.
 
 ```
-// expect: ok | error <id> | finding <id>
-// status: today | proposed
-// message: …          part of the message
-// today: accepted | rejected | crash <type>     (only for proposed)
-// part: ring.part     the part in conformance/parts
-// set: l=35           other values for its inputs
-// needs: host         only a host that takes the shape or draws can tell
+// expect: ok | error D01 | finding D05
+// rule: what the case is about
+// part: ring.part
+// set: l=35 b=4
+// shows: l | length | 35 | 35.0
 ```
 
-`python conformance/run.py` runs them against the interpreter of this repository,
-which reads the values, the points and the statements, but neither knows the shape nor
-draws. `--host MODULE` runs all of them against a host that does both. For a proposed
-case it verifies that the interpreter still behaves as `today` says; when the rule is
-implemented the case fails there and its header is changed to `status: today`.
+`python conformance/run.py` runs them and explains all keys at its top. Marked and counted
+apart are cases with `needs: drawing`, described for programs that draw, and `status: planned`,
+rules no interpreter has to meet yet. `--with MODULE` runs them against another
+implementation.

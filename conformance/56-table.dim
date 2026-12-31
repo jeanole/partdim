@@ -1,0 +1,14 @@
+// expect: ok
+// rule: a table takes its rows in order, also under when
+// part: chamfered-ring.json
+// open: diameter 20, diameter 38, diameter 40, z 1, z 50
+// row: marking | D=40
+// row: marking | d=20
+// row: marking | checked | workshop
+partdim 0.2
+
+table marking "Marking|engraved on the rim"
+row marking "D={da:g}"
+row marking "d={d:g}" when d > 0
+row marking "never" when d > 100
+row marking "checked" on workshop

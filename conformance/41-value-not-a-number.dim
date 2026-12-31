@@ -1,6 +1,5 @@
-// expect: error
-// status: today
-// message: „l“ ist keine endliche Zahl
+// expect: error D24
+// rule: NaN is no value
 // part: refused/nan.json
 partdim 0.1
 

@@ -1,6 +1,5 @@
 // expect: error D03
-// status: today
-// message: ist nicht zu lesen
+// rule: a length stands above or below
 // part: ring.part
 partdim 0.1
 

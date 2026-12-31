@@ -1,0 +1,6 @@
+// expect: error D21
+// rule: looking a value up needs the profile
+// part: ring.part
+partdim 0.2
+
+dim dia da

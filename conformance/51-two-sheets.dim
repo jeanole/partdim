@@ -1,0 +1,19 @@
+// expect: ok
+// rule: the same name once per sheet
+// part: chamfered-ring.json
+// shows: da | diameter | 40 | ⌀40.0
+// shows: l | length | 50 | 50.0
+// shows: bore | diameter | 20 | ⌀20.0 | workshop
+// shows: bore | diameter | 20 | ⌀20.0 clear | customer
+// shows: edge | chamfer | 1 | 1.0x45° | workshop
+// adds: auto.chamfer1 | chamfer | 1 | 1.0x45° | customer
+partdim 0.2
+
+extra auto on customer
+point C = [da/2, 1]
+point I = [d/2, l]
+dim dia da
+dim l
+dim bore: dia I on workshop
+dim bore: dia I "%%c<> clear" on customer
+dim edge: chamfer C on workshop

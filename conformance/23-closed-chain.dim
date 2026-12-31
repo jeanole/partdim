@@ -1,9 +1,8 @@
 // expect: error D08
-// status: proposed
-// message: dimension "rest" closes the chain l, b; mark one of them ref
-// today: accepted
-// part: stepped.part
-partdim 0.1
+// rule: dim rest closes the chain of l and b
+// part: stepped-shape.json
+// status: planned
+partdim 0.2
 
 point A = [db/2, 0]
 point S = [db/2, b]

@@ -1,6 +1,5 @@
 // expect: error D02
-// status: today
-// message: kein Punkt „Q“
+// rule: a point stands above its use
 // part: ring.part
 partdim 0.1
 

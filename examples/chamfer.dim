@@ -1,4 +1,4 @@
-partdim 0.1
+partdim 0.2
 
 point A = [dk/2, 0]
 point K = [da/2, zk]

@@ -1,18 +1,24 @@
 """``partdim FILE.dim [--part FILE] [--set NAME=VALUE …] [--json]``: list what a
-drawing shows. The values come from the part beside it, ``FILE.part`` (Partdown)
-or ``FILE.json``. Exit code 0, or 1 with the reason on stderr.
+drawing shows. The part stands beside it, ``FILE.part`` (Partdown, numbers only)
+or ``FILE.json`` (numbers and shape). Exit code 0, or 1 with the reason on
+stderr.
 """
 import argparse
 import json
-import math
+import os
 import pathlib
 import sys
 
 import partdim
 import partdim_partdown
-from partdim_expr import TeilFehler, TextFehler, Werte
+from partdim_expr import MAX_NUMBER, PartError, Values
 
-KIND = {"laenge": "length", "dia": "diameter", "angle": "angle"}
+KEYS = ("values", "points", "frames", "profile", "holes", "threads",
+        "tolerances")
+RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
+          "tables", "flow", "extra", "added", "open", "warnings")
+OPEN = {"z": "z = {:g}", "hole": "hole diameter {:g}",
+        "position": "position of a hole {:g}", "around": "angle {:g}°"}
 
 
 def _number(text: str):
@@ -28,51 +34,71 @@ def part_of(sheet: pathlib.Path) -> pathlib.Path:
     for p in beside:
         if p.exists():
             return p
-    raise TeilFehler(f"neben {sheet.name} liegt weder {beside[0].name} noch "
-                     f"{beside[1].name}; mit --part angeben")
+    raise PartError(f"beside {sheet.name} there is neither {beside[0].name} "
+                    f"nor {beside[1].name}; name the part with --part", "D24")
 
 
-def read_part(path: pathlib.Path, overrides: dict) -> tuple:
-    """``(values, points, tolerances, warnings)`` of a Partdown or JSON file."""
-    text = path.read_text(encoding="utf-8")
+def read_part(path: pathlib.Path, overrides: dict | None = None) -> tuple:
+    """``(data, warnings)`` of a Partdown or JSON file: ``data`` holds the
+    arguments of :func:`partdim.read`."""
+    text, overrides = path.read_text(encoding="utf-8"), overrides or {}
     if path.suffix != ".json":
         values, tolerances, warnings = partdim_partdown.values(text, overrides)
-        return values, {}, tolerances, warnings
+        return {"values": values, "tolerances": tolerances}, warnings
+
+    def wrong(what):
+        return PartError(f"{path.name}: {what}", "D24")
     try:
-        d = json.loads(text)
+        data = json.loads(text)
     except ValueError as e:
-        raise TextFehler(f"{path.name}: {e}") from None
+        raise wrong(e) from None
     except RecursionError:
-        raise TextFehler(f"{path.name}: zu tief verschachtelt") from None
-    known = ("values", "points", "tolerances")
-    if not isinstance(d, dict) or set(d) - set(known) or not all(
-            isinstance(x, dict) for x in d.values()):
-        raise TextFehler(f"{path.name}: erwartet werden "
-                         f"{', '.join(known)}, jedes mit Namen")
-    values, points, tolerances = (d.get(k, {}) for k in known)
-    if wrong := sorted(set(overrides) - set(values)):
-        raise TeilFehler("Unbekannte Eingaben: " + ", ".join(wrong))
+        raise wrong("nested too deep") from None
+    if not isinstance(data, dict) or set(data) - set(KEYS):
+        raise wrong("expected is an object with " + ", ".join(KEYS))
+    for key in ("values", "points", "frames", "tolerances"):
+        if not isinstance(data.get(key, {}), dict):
+            raise wrong(f'"{key}" is an object of names')
+    for key in ("profile", "holes", "threads"):
+        if not isinstance(data.get(key, []), list):
+            raise wrong(f'"{key}" is a list')
+    values = data.get("values", {})
+    if unknown := sorted(set(overrides) - set(values)):
+        raise PartError("unknown inputs: " + ", ".join(unknown), "D24")
     for name, x in values.items():
-        if isinstance(x, (list, dict)):
-            raise TextFehler(f"{path.name}: „{name}“ ist kein einzelner Wert")
-        if isinstance(x, float) and not math.isfinite(x):
-            raise TextFehler(f"{path.name}: „{name}“ ist keine endliche Zahl")
-    for name, p in points.items():
-        if not isinstance(p, list) or any(
-                isinstance(x, (list, dict)) for x in p):
-            raise TextFehler(f"{path.name}: der Punkt „{name}“ ist nicht "
-                             "[r, z] aus zwei Zahlen")
-    return Werte({**values, **overrides}), points, tolerances, []
+        if fault := _fault(x):
+            raise wrong(f'"{name}" {fault}')
+    data["values"] = Values({**values, **overrides})
+    return data, []
 
 
-def read(sheet, part=None, overrides=None) -> partdim.Blatt:
-    """The drawing in the file ``sheet`` with the values of its part."""
+def _fault(x) -> str | None:
+    """What is wrong with a value: it is a number, a text, true, false or
+    none, a list or a row of those, or a table, a list of rows."""
+    inner = x if isinstance(x, list) else [x]
+    inner = [y for i in inner for y in (
+        i.values() if isinstance(i, dict) else [i])]
+    if any(isinstance(y, (list, dict)) for y in inner):
+        return "is nested too deep"
+    if any(isinstance(y, (int, float)) and not abs(y) <= MAX_NUMBER
+           for y in inner):
+        return "is no finite number up to 1e15"
+    return None
+
+
+def read(sheet, part=None, overrides=None) -> partdim.Drawing:
+    """The drawing in the file ``sheet`` with the numbers of its part."""
     sheet = pathlib.Path(sheet)
     text = sheet.read_text(encoding="utf-8")
     part = pathlib.Path(part) if part else part_of(sheet)
-    values, points, tolerances, warnings = read_part(part, overrides or {})
-    out = partdim.lesen(text, values, points, tolerances)
-    out.warnungen[:0] = warnings
+    data, warnings = read_part(part, overrides)
+    try:
+        out = partdim.read(text, **data)
+    except PartError as e:
+        if e.rule == "D24" and not e.line:
+            e.message = f"{part.name}: {e.message}"
+        raise
+    out.warnings[:0] = warnings
     return out
 
 
@@ -84,7 +110,60 @@ def tolerance(t: dict | None) -> str:
         return t["fit"]
     if t["plus"] == t["minus"]:
         return f"±{t['plus']:g}"
-    return f"{t['plus']:+g}/{-t['minus']:+g}"
+    return f"{t['plus']:+g}/{0 - t['minus']:+g}"
+
+
+def _table(drawing: partdim.Drawing):
+    """The lines the command prints."""
+    def where(x):
+        return "".join(f"  {word} {x[key]}" for word, key in (
+            ("in", "detail"), ("on", "sheet")) if x.get(key))
+
+    def plain(text):
+        return text.replace("%%c", "⌀").replace("%%d", "°")
+
+    both = drawing.added.get("workshop") or []
+    sheets = {json.dumps({**m, "sheet": None}, sort_keys=True)
+              for m in drawing.added.get("customer") or []}
+    once = [json.dumps({**m, "sheet": None}, sort_keys=True) for m in both]
+    if sheets == set(once):             # the same on both sheets
+        added = [{**m, "sheet": None} for m in both]
+    else:
+        added = [m for a in drawing.added.values() for m in a]
+    for m in [*drawing.dimensions, *added]:
+        printed = " ".join(filter(None, (m["printed"],
+                                         tolerance(m["tolerance"]))))
+        yield (f"{m['name']:<14}{m['kind'].replace('_', ' '):<13}"
+               f"{m['value']:>8g}  {printed}{where(m)}")
+    for f in drawing.finishes:
+        yield (f"finish: Ra {f['ra']:g} {plain(f['text'])}".rstrip()
+               + f"  at [{f['at'][0]:g}, {f['at'][1]:g}]" + where(f))
+    for z in drawing.details:
+        yield (f"detail: {z['name']} ⌀{z['dia']:g} at "
+               f"[{z['at'][0]:g}, {z['at'][1]:g}]" + where(z))
+    for k in drawing.marks:
+        yield f"mark: {k['count']}x on ⌀{k['dia']:g}" + where(k)
+    for x in drawing.lines:
+        yield f"line: {x['kind']} at z {x['z']:g}, ⌀{x['dia']:g}" + where(x)
+    if drawing.flow:
+        yield f"flow: towards {'+' if drawing.flow > 0 else '-'}z"
+    for t in drawing.tables:
+        yield (f"table: {t['name']}  " + " | ".join(map(plain, t["head"]))
+               + where(t))
+        for r in t["rows"]:
+            yield f"       {plain(r['text'])}" + where(r)
+    for n in drawing.notes:
+        at = f"  at [{n['at'][0]:g}, {n['at'][1]:g}]" if n["at"] else ""
+        yield f"note: {plain(n['text'])}" + at + where(n)
+    sizes = {s: ", ".join(OPEN.get(
+        x["kind"], x["kind"].replace("_", " ") + " {:g}").format(
+            round(x["value"], 3)) for x in o)
+        for s, o in (drawing.open or {}).items()}
+    if len(set(sizes.values())) == 1:
+        sizes = {"": sizes["workshop"]}
+    for s, o in sizes.items():
+        if o:
+            yield f"open{' on ' + s if s else ''}: {o}"
 
 
 def main(argv=None) -> int:
@@ -95,33 +174,28 @@ def main(argv=None) -> int:
                          "same name beside FILE.dim")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="another value for an input; may be repeated")
-    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--json", action="store_true",
+                    help="everything as data (SPEC.md, section 6)")
     a = ap.parse_args(argv)
     if bad := [s for s in a.set if "=" not in s]:
         ap.error(f"--set needs NAME=VALUE, not {bad[0]!r}")
     given = {n: _number(v) for n, v in (s.split("=", 1) for s in a.set)}
     try:
-        sheet = read(a.file, a.part, given)
-    except (OSError, UnicodeDecodeError, TeilFehler) as e:
+        drawing = read(a.file, a.part, given)
+    except (OSError, UnicodeDecodeError, PartError) as e:
         print(e, file=sys.stderr)
         return 1
     if a.json:
-        print(json.dumps({"dimensions": [
-            {"name": m["name"], "kind": KIND[m["art"]], "value": m["wert"],
-             "side": m["seite"], "points": m["punkte"], "text": m["text"],
-             "tolerance": m.get("toleranz")}
-            for m in sheet.masse], "lines": sheet.linien,
-            "note": sheet.hinweis, "warnings": sheet.warnungen},
-            ensure_ascii=False))
+        print(json.dumps({k: getattr(drawing, k) for k in RESULT},
+                         ensure_ascii=False))
         return 0
-    for m in sheet.masse:
-        printed = " ".join(filter(None, (tolerance(m.get("toleranz")),
-                                         m["text"].replace("%%c", "Ø"))))
-        print(f"{m['name']:<12}{KIND[m['art']]:<10}{m['wert']:>10g}  "
-              f"{m['seite']:<6} {printed}".rstrip())
-    for line in sheet.hinweis:
-        print("note:", line.replace("%%c", "Ø"))
-    for line in sheet.warnungen:
+    try:
+        for line in _table(drawing):
+            print(line, flush=True)
+    except BrokenPipeError:             # the reader, such as head, is done
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        return 0
+    for line in drawing.warnings:
         print("warning:", line, file=sys.stderr)
     return 0
 

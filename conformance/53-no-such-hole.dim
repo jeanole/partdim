@@ -1,0 +1,6 @@
+// expect: error D02
+// rule: a frame that does not exist
+// part: flange.json
+partdim 0.2
+
+dim q: dia tap_3

@@ -1,0 +1,15 @@
+// expect: ok
+// rule: without a profile points are measured all the same
+// part: ring.part
+// shows: l | length | 30 | 30.0
+// shows: da | diameter | 18 | ⌀18.0
+// shows: d | diameter | 10 | ⌀10.0 H7
+// warnings: 1
+partdim 0.2
+
+point A = [da/2, 0]
+point B = [da/2, l]
+point I = [d/2, l]
+dim l: A to B
+dim da: dia B
+dim d: dia I "%%c<> H7"

@@ -1,0 +1,18 @@
+// expect: ok
+// rule: sizes looked up on the shape; a detail with a note, a surface, a chamfer
+// part: chamfered-ring.json
+// shows: da | diameter | 40 | ⌀40.0
+// shows: d | diameter | 20 | ⌀20.0
+// shows: l | length | 50 | 50.0
+// shows: edge | chamfer | 1 | 1.0x45°
+// note: no burr
+partdim 0.2
+
+point A = [da/2, 1]
+point I = [d/2, l]
+dim dia da, d
+dim l
+view Z = detail(at: A, dia: 6)
+finish I ra 1.6
+note "no burr" at A in Z
+dim edge: chamfer A

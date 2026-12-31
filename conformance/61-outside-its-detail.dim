@@ -1,0 +1,9 @@
+// expect: error D19
+// rule: what stands in a detail lies in its circle
+// part: chamfered-ring.json
+partdim 0.2
+
+point A = [da/2, 1]
+point B = [da/2, l]
+view Z = detail(at: A, dia: 6)
+note "far away" at B in Z

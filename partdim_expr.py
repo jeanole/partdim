@@ -1,55 +1,162 @@
-"""Expressions, placeholders and lines: what PartDim needs to read a statement.
+"""Expressions, placeholders and lines: what it takes to read a statement.
 
 An expression is taken apart with :mod:`ast` and computed node by node, never
-with ``eval``: it can calculate and compare, and call only what stands in
-:data:`FUNKTIONEN`.
+with ``eval``: it can calculate, compare and select, and call only what stands
+in :data:`FUNCTIONS`.
 """
 from __future__ import annotations
 
 import ast
+import functools
 import math
 import operator
 import re
+from contextvars import ContextVar
 
-MAX_ZEILEN = 400
-MAX_ZEICHEN = 20000         # je Anweisung
-MAX_LISTE = 20_000          # Einträge samt Unterlisten, Zeichen
-MAX_LAENGE = 5000           # eines Textes, einer Liste
-MAX_ZAHL = 1e15
-MAX_SCHRITTE = 100_000      # je Ausdruck: Knoten und bewegte Werte
-MAX_MASS = 100_000.0        # mm
+MAX_LINES = 600
+MAX_STATEMENT = 20_000      # characters of one statement
+MAX_LIST = 20_000           # entries with those of lists inside, characters
+MAX_LENGTH = 5000           # of one text, of one list
+MAX_NUMBER = 1e15
+MAX_STEPS = 100_000         # per expression: nodes and values moved
+MAX_SIZE = 100_000.0        # mm
+MAX_COUNT = 200             # of ``each i in 1..n``
+MAX_DEPTH = 20              # blocks inside one another
+MAX_WORK = 600_000          # everything together, see work()
+SHORT = 200                 # characters: expressions this long stay parsed
 
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 
 
-class TeilFehler(ValueError):
-    """Eine Absage: die Eingaben passen nicht."""
+class PartError(ValueError):
+    """A refusal. ``rule`` is its id in SPEC.md, section 8; ``line`` the line
+    of the text, where there is one."""
+
+    def __init__(self, message: str, rule: str = "", line: int | None = None):
+        super().__init__(message)
+        self.message, self.rule, self.line = message, rule, line
+
+    def __str__(self):
+        return ((f"line {self.line}: " if self.line else "") + self.message
+                + (f" [{self.rule}]" if self.rule else ""))
+
+    def at(self, line: int) -> "PartError":
+        """The same error with its line, unless it already has one."""
+        self.line = self.line or line
+        return self
 
 
-class TextFehler(TeilFehler):
-    """Der Text selbst ist falsch; nennt seine Zeile."""
+class TextError(PartError):
+    """The text itself is wrong."""
+
+    def __init__(self, message: str, rule: str = "D03",
+                 line: int | None = None):
+        super().__init__(message, rule, line)
 
 
-class Werte(dict):
-    """Namen mit Werten; ``ungelesen`` nennt die, die es gibt, die sich aber
-    nicht lesen ließen."""
+# ------------------------------------------------------ how much is computed
+
+
+class _Counter:
+    def __init__(self):
+        self.done, self.line, self.error = 0, None, None
+
+
+_COUNTER: ContextVar[_Counter | None] = ContextVar("work", default=None)
+
+
+def work(n: float, line: int | None = None) -> None:
+    """``n`` units of work, about a microsecond each, but counted and not
+    measured: the same text is accepted everywhere or nowhere. Everything that
+    can be repeated is counted: each run of an ``each``, each statement, each
+    step of an expression."""
+    c = _COUNTER.get()
+    if c is None:
+        return
+    c.line = line or c.line
+    c.done += n
+    if c.done > MAX_WORK:
+        c.error = c.error or TextError(
+            "the text computes too much: too many repetitions", "D22", c.line)
+        raise c.error
+
+
+def limited(f):
+    """``f`` and all it calls share :data:`MAX_WORK`. Once it is used up,
+    that is the refusal, whatever was caught on the way."""
+    @functools.wraps(f)
+    def g(*a, **k):
+        if _COUNTER.get() is not None:
+            return f(*a, **k)
+        c = _Counter()
+        token = _COUNTER.set(c)
+        try:
+            out = f(*a, **k)
+        except PartError:
+            if c.error is None:
+                raise
+        finally:
+            _COUNTER.reset(token)
+        if c.error is not None:
+            raise c.error from None
+        return out
+    return g
+
+
+# ----------------------------------------------------------------- values
+
+
+class Values(dict):
+    """Names with their values; ``unread`` names those that exist but could
+    not be read, with the reason."""
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        self.ungelesen = {}
+        self.unread = {}
 
 
-def _unbekannt(name: str, werte: dict) -> TextFehler:
-    if name in getattr(werte, "ungelesen", ()):
-        return TextFehler(f"„{name}“ steht im Teil, ließ sich aber nicht "
-                          f"lesen ({werte.ungelesen[name]}); "
-                          f"mit --set {name}=… angeben")
-    return TextFehler(f"„{name}“ ist nicht bekannt")
+class Table(list):
+    """Rows (``dict``) with their columns, which it knows even when empty."""
+
+    def __init__(self, rows, columns=None):
+        super().__init__(rows)
+        self.columns = list(self[0] if columns is None and self
+                            else columns or ())
+
+    def column(self, name: str) -> list:
+        if name not in self.columns and (self or self.columns):
+            raise TextError(f'the table has no column "{name}"', "D02")
+        return [row[name] for row in self]
+
+    def where(self, keys: dict) -> "Table":
+        """The rows in which every key matches."""
+        out = self
+        for name, value in keys.items():
+            cells = [x for x in self.column(name) if x is not None]
+            if isinstance(value, (list, dict)) or value is not None and cells \
+                    and not any(isinstance(x, str) == isinstance(value, str)
+                                for x in cells):
+                raise TextError(f"{str(value)[:40]!r} cannot be looked up in "
+                                f'the column "{name}"', "D23")
+            out = [row for row in out if row[name] == value]
+        return Table(out, self.columns)
 
 
-def _mal(a, b):
+def _unknown(name: str, values) -> TextError:
+    unread = getattr(values, "unread", {})
+    if name in unread:
+        return TextError(f'"{name}" stands in the part but could not be read '
+                         f"({unread[name]}); give it with --set {name}=…",
+                         "D02")
+    return TextError(f'"{name}" is not known', "D02")
+
+
+# ------------------------------------------------------------ expressions
+
+
+def _times(a, b):
     if isinstance(a, str) or isinstance(b, str):
-        raise TypeError("Text lässt sich nicht malnehmen")
+        raise TypeError("a text cannot be multiplied")
     return float(a) * float(b)
 
 
@@ -59,25 +166,25 @@ def _in(a, b):
 
 def _plus(a, b):
     out = a + b
-    if isinstance(out, (str, list)) and len(out) > MAX_LAENGE:
-        raise ValueError("zu lang")
+    if isinstance(out, (str, list)) and len(out) > MAX_LENGTH:
+        raise ValueError("too long")
     return out
 
 
-def _liste(werte) -> list:
-    """Höchstens Listen von Listen: tiefer verschachtelt wüchse sie mit
-    jeder Zeile aufs Doppelte."""
-    if any(isinstance(y, list) for x in werte if isinstance(x, list)
+def _list(values) -> list:
+    """Lists of lists at most: nested deeper, one could double with every
+    line."""
+    if any(isinstance(y, list) for x in values if isinstance(x, list)
            for y in x):
-        raise TextFehler("eine Liste ist zu tief verschachtelt")
-    if _groesse(werte) > MAX_LISTE:
-        raise ValueError("zu lang")
-    return werte
+        raise TextError("a list is nested too deep", "D22")
+    if _weight(values) > MAX_LIST:
+        raise ValueError("too long")
+    return values
 
 
-def _groesse(x) -> int:
-    """Wie viel an einem Wert hängt: Zeichen, Einträge samt denen einer
-    Liste darin."""
+def _weight(x) -> int:
+    """How much hangs on a value: characters, entries with those of a list
+    inside."""
     if isinstance(x, str):
         return len(x)
     if isinstance(x, list):
@@ -85,202 +192,435 @@ def _groesse(x) -> int:
     return 0
 
 
-def _runden(x, stellen=0):
-    if stellen != int(stellen) or abs(stellen) > 12:
-        raise ValueError("höchstens 12 Stellen")
-    # ohne Stellen eine ganze Zahl, wie sie im Text steht
-    return round(x, int(stellen)) if stellen else round(x)
+def _to_number(x):
+    """``"33"`` as a number, ``none`` for a word."""
+    try:
+        return None if x is None else float(str(x).replace(",", "."))
+    except ValueError:
+        return None
 
 
-def _endlich(x) -> bool:
-    """Eine Zahl, mit der sich rechnen lässt (auch ``nan`` ist keine)."""
-    return abs(x) <= MAX_ZAHL
+def _round(x, digits=0):
+    if digits != int(digits) or abs(digits) > 12:
+        raise ValueError("12 digits at most")
+    # without digits a whole number, as it is printed in a text
+    return round(x, int(digits)) if digits else round(x)
 
 
-_RECHNEN = {ast.Add: _plus, ast.Sub: operator.sub, ast.Mult: _mal,
-            ast.Div: operator.truediv}
-_VERGLEICH = {ast.Lt: operator.lt, ast.LtE: operator.le,
-              ast.Gt: operator.gt, ast.GtE: operator.ge,
-              ast.Eq: operator.eq, ast.NotEq: operator.ne,
-              ast.In: _in, ast.NotIn: lambda a, b: not _in(a, b)}
-_KONSTANTEN = {"none": None, "true": True, "false": False}
+def _join(separator, values) -> str:
+    out = str(separator).join(
+        f"{x + 0.0:g}" if isinstance(x, float) else str(x) for x in values)
+    if len(out) > MAX_LENGTH:
+        raise ValueError("too long")
+    return out
 
-# was ein Ausdruck aufrufen darf; Winkel in Grad
-FUNKTIONEN = {
+
+_BINARY = {ast.Add: _plus, ast.Sub: operator.sub, ast.Mult: _times,
+           ast.Div: operator.truediv}
+_COMPARE = {ast.Lt: operator.lt, ast.LtE: operator.le,
+            ast.Gt: operator.gt, ast.GtE: operator.ge,
+            ast.Eq: operator.eq, ast.NotEq: operator.ne,
+            ast.In: _in, ast.NotIn: lambda a, b: not _in(a, b)}
+_CONSTANTS = {"none": None, "true": True, "false": False}
+
+# what an expression may call; angles in degrees
+FUNCTIONS = {
     "sin": lambda w: math.sin(math.radians(w)),
     "cos": lambda w: math.cos(math.radians(w)),
     "tan": lambda w: math.tan(math.radians(w)),
     "atan": lambda x: math.degrees(math.atan(x)),
-    "sqrt": math.sqrt, "abs": abs, "min": min, "max": max, "round": _runden,
+    "sqrt": math.sqrt, "abs": abs, "min": min, "max": max, "round": _round,
     "first": lambda *a: next((x for x in a if x is not None), None),
+    "floor": math.floor, "len": len, "any": any, "all": all, "sum": sum,
+    "join": _join, "number": _to_number,
 }
 
 
-def rechne(ausdruck: str, werte: dict, funktionen=FUNKTIONEN):
-    """Der Wert von ``ausdruck`` mit den Namen aus ``werte``."""
+def compute(expression: str, values, functions=FUNCTIONS):
+    """The value of ``expression`` with the names in ``values``."""
 
-    schritte = 0
+    steps, copies = 0, 0
+
+    def refuse():
+        raise TextError("this is not allowed in an expression")
 
     def r(n):
-        nonlocal schritte
+        nonlocal steps
         x = _r(n)
-        schritte += 1 + _groesse(x)
-        if schritte > MAX_SCHRITTE:
-            raise TextFehler("der Ausdruck rechnet zu lange")
-        if isinstance(x, (int, float)) and not _endlich(x):
-            raise TextFehler("das ist keine endliche Zahl bis 1e15")
+        steps += 1 + _weight(x)
+        if steps > MAX_STEPS:
+            raise TextError("the expression computes too long", "D22")
+        if isinstance(x, (int, float)) and not abs(x) <= MAX_NUMBER:
+            raise TextError("this is no finite number up to 1e15", "D23")
         return x
+
+    def rows(n):
+        """``t[a: x, b: y]``: the matching rows of a table."""
+        nonlocal steps
+        t, s = r(n.value), n.slice
+        if not isinstance(t, Table) or type(s) in (
+                ast.Constant, ast.UnaryOp) or type(s) is ast.Slice and type(
+                s.lower) in (type(None), ast.Constant):
+            return t, None              # taps[0], taps[:1]
+        keys = {}
+        for s in s.elts if type(s) is ast.Tuple else [s]:
+            if type(s) is not ast.Slice or type(s.lower) is not ast.Name \
+                    or s.upper is None or s.step or s.lower.id in keys:
+                raise TextError("a row is looked up as table[column: value]")
+            keys[s.lower.id] = r(s.upper)
+        steps += len(t) * len(keys)
+        return t, t.where(keys)
+
+    def series(element, loops) -> list:
+        """``cos(t.angle) for t in taps if t.nr > 1``: a value per row."""
+        nonlocal values, copies
+        if not loops:
+            return [r(element)]
+        g, outer, out = loops[0], values, []
+        if type(g.target) is not ast.Name or g.is_async:
+            refuse()
+        over = r(g.iter)
+        if not isinstance(over, list):
+            raise TextError('"for … in" goes over rows or a list', "D23")
+        copies += len(over) * len(outer)
+        for x in over:
+            values = {**outer, g.target.id: x}
+            if all(r(c) for c in g.ifs):
+                out += series(element, loops[1:])
+        values = outer
+        return out
 
     def _r(n):
         k = type(n)
         if k is ast.Constant and isinstance(n.value, (int, float, str)):
             return n.value
         if k is ast.Name:
-            if n.id in _KONSTANTEN:
-                return _KONSTANTEN[n.id]
-            if n.id not in werte:
-                raise _unbekannt(n.id, werte)
-            return werte[n.id]
+            if n.id in _CONSTANTS:
+                return _CONSTANTS[n.id]
+            if n.id not in values:
+                raise _unknown(n.id, values)
+            return values[n.id]
+        if k is ast.Attribute:
+            x = r(n.value)
+            if x is None:
+                return None
+            if isinstance(x, Table):
+                return x.column(n.attr)
+            if not isinstance(x, dict) or n.attr not in x:
+                raise TextError(f'there is no column "{n.attr}"', "D02")
+            return x[n.attr]
         if k is ast.List:
-            return _liste([r(x) for x in n.elts])
-        if k is ast.BinOp and type(n.op) in _RECHNEN:
-            return _RECHNEN[type(n.op)](r(n.left), r(n.right))
+            return _list([r(x) for x in n.elts])
+        if k is ast.BinOp and type(n.op) in _BINARY:
+            return _BINARY[type(n.op)](r(n.left), r(n.right))
         if k is ast.UnaryOp and isinstance(n.op, ast.Not):
             return not r(n.operand)
         if k is ast.UnaryOp and isinstance(n.op, ast.USub):
             return -r(n.operand)
         if k is ast.BoolOp:
-            oder = isinstance(n.op, ast.Or)
-            v = None
+            either, v = isinstance(n.op, ast.Or), None
             for x in n.values:
                 v = r(x)
-                if bool(v) == oder:
+                if bool(v) == either:
                     break
             return v
         if k is ast.IfExp:
             return r(n.body) if r(n.test) else r(n.orelse)
         if k is ast.Compare:
-            links = r(n.left)
+            left = r(n.left)
             for op, c in zip(n.ops, n.comparators):
-                rechts = r(c)
-                if type(op) not in _VERGLEICH:
-                    raise TextFehler("dieser Vergleich ist nicht erlaubt")
-                if not _VERGLEICH[type(op)](links, rechts):
+                right = r(c)
+                if type(op) not in _COMPARE:
+                    raise TextError("this comparison is not allowed")
+                if not _COMPARE[type(op)](left, right):
                     return False
-                links = rechts
+                left = right
             return True
+        if k is ast.Subscript:
+            x, found = rows(n)
+            s = n.slice
+            if found is not None:
+                return found
+            if type(s) is not ast.Slice:
+                if not isinstance(x, list):
+                    refuse()
+                if not -len(x) <= (i := r(s)) < len(x):
+                    raise TextError(f"there is no entry {i}", "D23")
+                return x[i]
+            if s.step:
+                refuse()
+            out = x[r(s.lower) if s.lower else None:
+                    r(s.upper) if s.upper else None]
+            return Table(out, x.columns) if isinstance(x, Table) else out
+        if k in (ast.GeneratorExp, ast.ListComp):
+            out, g = _list(series(n.elt, n.generators)), n.generators[0]
+            # only selected: the rows stay rows of a table
+            if len(n.generators) == 1 and type(n.elt) is ast.Name \
+                    and n.elt.id == g.target.id and isinstance(
+                        t := r(g.iter), Table):
+                return Table(out, t.columns)
+            return out
         if k is ast.Call and isinstance(n.func, ast.Name) \
-                and n.func.id in funktionen and not n.keywords:
-            return funktionen[n.func.id](*map(r, n.args))
-        raise TextFehler("das ist in einem Ausdruck nicht erlaubt")
+                and n.func.id in functions and not n.keywords:
+            return functions[n.func.id](*map(r, n.args))
+        refuse()
 
+    shown = expression.strip()
+    work(10 + len(expression) / 4)
     try:
-        baum = ast.parse(ausdruck.strip(), mode="eval").body
-        wert = r(baum)
-    except TeilFehler:
+        return r(_parse(shown))
+    except PartError:
         raise
     except (SyntaxError, RecursionError, MemoryError):
-        raise TextFehler(f"„{ausdruck.strip()}“ ist kein Ausdruck") from None
+        raise TextError(f'"{shown}" is no expression') from None
     except (TypeError, ValueError, ArithmeticError, KeyError) as e:
-        raise TextFehler(f"„{ausdruck.strip()}“ lässt sich nicht "
-                         f"rechnen ({e})") from None
-    return wert
+        raise TextError(f'"{shown}" cannot be computed ({e})',
+                        "D23") from None
+    finally:
+        # what an error broke off is done as well
+        if c := _COUNTER.get():
+            c.done += steps + copies / 50
 
 
-def einsetzen(text: str, werte: dict) -> str:
-    """``{name}`` und ``{name:.1f}`` durch die Werte ersetzt."""
+def _parse(expression: str):
+    # a parsed expression takes about a hundred times the room of its text:
+    # only short ones are kept, as those of a real drawing are
+    return (_kept if len(expression) <= SHORT else _kept.__wrapped__)(
+        expression)
 
-    def wert(m):
-        if m[1] not in werte:
-            raise _unbekannt(m[1], werte)
-        if isinstance(werte[m[1]], (list, dict)):
-            raise TextFehler(f"„{m[1]}“ ist kein einzelner Wert")
+
+@functools.lru_cache(1024)
+def _kept(expression: str):
+    return ast.parse(expression, mode="eval").body
+
+
+def fill(text: str, values) -> str:
+    """``{name}``, ``{row.column}`` and ``{name:.1f}`` replaced by the
+    values."""
+
+    def value(m):
+        x = values
+        for n in m[1].split("."):
+            if not isinstance(x, dict) or n not in x:
+                raise _unknown(m[1], values)
+            x = x[n]
+        if isinstance(x, (list, dict)):
+            raise TextError(f'"{m[1]}" is no single value', "D14")
         try:
-            return format(werte[m[1]], m[2] or "")
+            return format(0.0 if isinstance(x, float) and x == 0 else x,
+                          m[2] or "")
         except (TypeError, ValueError):
-            raise TextFehler(f"„{m[0]}“ passt nicht zum Wert") from None
+            raise TextError(f'"{m[0]}" does not fit its value',
+                            "D14") from None
 
-    platz = r"\{(\w+)(?::(\.?\d?[gf]))?\}"
-    if m := re.search(r"\{[^}]*\}?|\}", re.sub(platz, "", text)):
-        raise TextFehler(f"„{m[0]}“ ist kein Platzhalter: {{name}}, "
-                         "{name:g} oder {name:.1f}")
-    out = re.sub(platz, wert, text)
-    if len(out) > MAX_LAENGE:
-        raise TextFehler("die Meldung ist zu lang")
+    work(5 + len(text) / 20)
+    place = r"\{(\w+(?:\.\w+)?)(?::(\.?\d?[gf]))?\}"
+    if m := re.search(r"\{[^}]*\}?|\}", re.sub(place, "", text)):
+        raise TextError(f'"{m[0]}" is no placeholder: {{name}}, {{name:g}} or '
+                        "{name:.1f}", "D14")
+    out = re.sub(place, value, text)
+    if len(out) > MAX_LENGTH:
+        raise TextError("the text is too long", "D22")
     return out
 
 
-def teile(zeile: str, trenner: str) -> list:
-    """``zeile`` an ``trenner`` zerlegt, wo er weder in Klammern noch in
-    Anführungszeichen steht."""
-    out, tiefe, text, start, i = [], 0, False, 0, 0
-    while i < len(zeile):
-        c = zeile[i]
+# ------------------------------------------------------------- statements
+
+
+def split(line: str, separator: str) -> list:
+    """``line`` taken apart at ``separator`` where it stands neither in
+    brackets nor in quotes."""
+    out, depth, quoted, start, i = [], 0, False, 0, 0
+    while i < len(line):
+        c = line[i]
         if c == '"':
-            text = not text
-        elif not text and c in "([{":
-            tiefe += 1
-        elif not text and c in ")]}":
-            tiefe -= 1
-        if not text and not tiefe and zeile.startswith(trenner, i):
-            out.append(zeile[start:i])
-            i += len(trenner)
+            quoted = not quoted
+        elif not quoted and c in "([{":
+            depth += 1
+        elif not quoted and c in ")]}":
+            depth -= 1
+        if not quoted and not depth and line.startswith(separator, i):
+            out.append(line[start:i])
+            i += len(separator)
             start = i
             continue
         i += 1
-    return out + [zeile[start:]]
+    return out + [line[start:]]
 
 
-def bedingt(rest: str, werte: dict) -> tuple:
-    """``(Anweisung, gilt sie)`` zu ``… when <Bedingung>``."""
-    stuecke = teile(rest, " when ")
-    if len(stuecke) > 2:
-        raise TextFehler("mehr als ein „when“")
-    return stuecke[0].strip(), (len(stuecke) == 1
-                                or bool(rechne(stuecke[1], werte)))
+def condition(rest: str, values) -> tuple:
+    """``(statement, whether it applies)`` of ``… when <condition>``."""
+    parts = split(rest, " when ")
+    if len(parts) > 2:
+        raise TextError('more than one "when"')
+    return parts[0].strip(), (len(parts) == 1
+                              or bool(compute(parts[1], values)))
 
 
-def lies(muster: str, wort: str, rest: str):
-    """``rest`` nach dem Muster seiner Anweisung zerlegt."""
-    m = re.fullmatch(muster, rest)
+def parse(pattern: str, word: str, rest: str):
+    """``rest`` taken apart by the pattern of its statement."""
+    m = re.fullmatch(pattern, rest)
     if not m:
-        raise TextFehler(f"„{wort} {rest}“ ist nicht zu lesen")
+        raise TextError(f'"{word} {rest}" cannot be read')
     return m
 
 
-def zahl(x, was: str) -> float:
-    if not isinstance(x, (int, float)) or not math.isfinite(x) \
-            or abs(x) > MAX_MASS:
-        raise TextFehler(f"{was}: {x!r} ist keine Zahl bis {MAX_MASS:g}")
+def number(x, what: str, rule: str = "D23") -> float:
+    if not isinstance(x, (int, float)) or not abs(x) <= MAX_SIZE:
+        raise TextError(f"{what}: {str(x)[:40]!r} is no number up to "
+                        f"{MAX_SIZE:g}", rule)
     return float(x)
 
 
-def punkt(p) -> tuple:
-    if not (isinstance(p, list) and len(p) == 2):
-        raise TextFehler("ein Punkt ist [r, z] aus zwei Zahlen")
-    return zahl(p[0], "r"), zahl(p[1], "z")
+def point(p) -> tuple:
+    if not (isinstance(p, (list, tuple)) and len(p) == 2):
+        raise TextError("a point is [r, z], two numbers", "D23")
+    return number(p[0], "r"), number(p[1], "z")
 
 
-def zeilen(quelle: str):
-    """``(Zeilennummer, Anweisung)``; eine offene Klammer, ein ``=`` oder
-    ``,`` am Ende zieht die nächste Zeile mit."""
-    alle = quelle.splitlines()
-    if len(alle) > MAX_ZEILEN:
-        raise TextFehler(f"Der Text hat mehr als {MAX_ZEILEN} Zeilen.")
-    offen, ab = "", 0
-    for nr, roh in enumerate(alle, 1):
-        # ein Kommentar beginnt überall außer in Anführungszeichen
-        zeile = re.match(r'(?:"[^"]*"|(?!//).)*', roh)[0].strip()
-        if not zeile:
+def statements(text: str):
+    """``(line number, statement)``; an open bracket, or a ``=`` or ``,`` at
+    the end, takes in the next line."""
+    lines = text.splitlines()
+    if len(lines) > MAX_LINES:
+        raise TextError(f"the text has more than {MAX_LINES} lines", "D22")
+    pending, start = "", 0
+    for nr, raw in enumerate(lines, 1):
+        # a comment begins anywhere but inside quotes
+        line = re.match(r'(?:"[^"]*"|(?!//).)*', raw)[0].strip()
+        if not line:
             continue
-        ab = ab if offen else nr
-        offen = f"{offen} {zeile}".strip()
-        if len(offen) > MAX_ZEICHEN:
-            raise TextFehler(f"Zeile {ab}: mehr als {MAX_ZEICHEN} Zeichen")
-        ohne = re.sub(r'"[^"]*"', "", offen)
-        if not ohne.endswith(("=", ",")) and \
-                sum(map(ohne.count, "([")) <= sum(map(ohne.count, ")]")):
-            yield ab, offen
-            offen = ""
-    if offen:
-        raise TextFehler(f"Zeile {ab}: die Anweisung hört nicht auf")
+        start = start if pending else nr
+        pending = f"{pending} {line}".strip()
+        if len(pending) > MAX_STATEMENT:
+            raise TextError(f"more than {MAX_STATEMENT} characters", "D22",
+                            start)
+        bare = re.sub(r'"[^"]*"', "", pending)
+        if not bare.endswith(("=", ",")) and \
+                sum(map(bare.count, "([")) <= sum(map(bare.count, ")]")):
+            yield start, pending
+            pending = ""
+    if pending:
+        raise TextError("the statement does not end", line=start)
+
+
+# ----------------------------------------------------------------- blocks
+
+BLOCKS = {"each": rf"({NAME}) in (.+) \{{", "when": r"(.+) \{"}
+
+
+def tree(lines) -> list:
+    """``[(line, word, rest, statements inside or None), …]``; ``each … {``
+    and ``when … {`` begin a block, ``}`` ends it."""
+    top: list = []
+    opened, inside = [], [top]
+    for nr, text in lines:
+        word, _, rest = text.partition(" ")
+        if text == "}":
+            if not opened:
+                raise TextError('"}" ends nothing', line=nr)
+            opened.pop()
+            inside.pop()
+        elif word in BLOCKS:
+            if len(opened) >= MAX_DEPTH:
+                raise TextError(f"more than {MAX_DEPTH} blocks inside one "
+                                "another", "D22", nr)
+            inner: list = []
+            inside[-1].append((nr, word, rest, inner))
+            inside.append(inner)
+            opened.append(nr)
+        else:
+            inside[-1].append((nr, word, rest, None))
+    if opened:
+        raise TextError('the block does not end: a "}" is missing',
+                        line=opened[-1])
+    return top
+
+
+def run(nodes: list, values: dict, do) -> None:
+    """Every statement to ``do(line, word, rest)``, those in an ``each`` once
+    per row. There ``name#`` is the name with the number of the row."""
+    for nr, word, rest, inner in nodes:
+        work(5 + len(rest) / 20, nr)
+        try:
+            if inner is None:
+                do(nr, word, rest)
+                continue
+            m = parse(BLOCKS[word], word, rest)
+            if word == "when":
+                if compute(m[1], values):
+                    run(inner, values, do)
+                continue
+            over = _over(m[2], values)
+        except PartError as e:
+            raise e.at(nr)
+        before, cost = dict(values), 5 + sum(
+            2 + len(rest) / 20 for _nr, _word, rest, _in in _all(inner))
+        for i, row in enumerate(over, 1):
+            work(cost, nr)
+            values[m[1]] = row
+            run(_numbered(inner, _row_number(row, i)), values, do)
+        if m[1] in before:
+            values[m[1]] = before[m[1]]
+        else:
+            values.pop(m[1], None)
+
+
+def _over(expression: str, values) -> list:
+    """What ``each`` runs over: rows, a list or ``1..n``."""
+    first, *last = split(expression, "..")
+    if last:
+        a, b = compute(first, values), compute(last[0], values)
+        if len(last) > 1 or not all(
+                isinstance(x, (int, float)) and x == int(x) for x in (a, b)) \
+                or b - a >= MAX_COUNT:
+            raise TextError(f"a count is first..last, whole numbers, at most "
+                            f"{MAX_COUNT}", "D23")
+        return list(range(int(a), int(b) + 1))
+    out = compute(expression, values)
+    if not isinstance(out, list):
+        raise TextError('"each … in" goes over rows, a list or 1..n', "D23")
+    return out
+
+
+def _all(nodes):
+    for n in nodes:
+        yield n
+        yield from _all(n[3] or ())
+
+
+def _row_number(row, i: int) -> int:
+    """What ``#`` stands for: the ``nr`` of the row, the number itself, else
+    the how-manieth it is."""
+    if isinstance(row, dict) and "nr" in row:
+        return row["nr"]
+    return row if type(row) is int and row >= 0 else i
+
+
+def _numbered(nodes: list, i) -> list:
+    """``#`` behind a name as a number; that of an inner ``each`` is its
+    own."""
+    return [(nr, w, rest if w == "each" else
+             re.sub(r"(?<=\w)#", str(i), rest),
+             inner if w == "each" else inner and _numbered(inner, i))
+            for nr, w, rest, inner in nodes]
+
+
+def outside_strings(change, text: str) -> str:
+    """``change`` applied to what does not stand in quotes."""
+    return "".join(t if t.startswith('"') else change(t)
+                   for t in re.split(r'("[^"]*")', text))
+
+
+def names_computed(rest: str, values) -> str:
+    """``tap_{t.nr + 1}``: a computed number in a name."""
+    if "{" not in rest:
+        return rest
+
+    def whole(m):
+        x = compute(m[1], values)
+        if not isinstance(x, (int, float)) or x != int(x) or x < 0:
+            raise TextError(f'"{{{m[1]}}}" is no number of a name', "D23")
+        return str(int(x))
+    return outside_strings(
+        lambda t: re.sub(r"(?<=\w)\{([^{}]+)\}", whole, t), rest)

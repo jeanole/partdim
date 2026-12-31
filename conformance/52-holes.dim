@@ -1,0 +1,19 @@
+// expect: ok
+// rule: equal holes once with their count; a chain of angles in the end view; the pitch is added
+// part: flange.json
+// shows: da | diameter | 80 | ⌀80.0
+// shows: d | diameter | 30 | ⌀30.0
+// shows: k | pitch_circle | 55 | ⌀55.0
+// shows: dk | hole | 9 | 6x ⌀9.0
+// shows: l | length | 40 | 40.0
+// shows: tap_1.d | hole | 6 | 2x ⌀6.0
+// shows: tap_1.position | length | 12 | 12.0
+// shows: taps | around | 90 | 90.0°
+// adds: auto.pitch1 | around | 60 | 60.0°
+partdim 0.2
+
+extra auto
+dim dia da, d, k, dk
+dim l
+dim hole tap_1
+dim taps: angles around tap_# from up

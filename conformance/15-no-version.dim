@@ -1,6 +1,5 @@
-// expect: error D15
-// status: today
-// message: beginnt mit „partdim 0.1“
+// expect: error D03
+// rule: the first line names language and version
 // part: ring.part
 point A = [da/2, 0]
 point B = [da/2, l]

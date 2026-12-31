@@ -1,0 +1,15 @@
+partdim 0.2
+
+dim dia da, d
+dim l
+dim hole bolt_1
+dim first: angle right to bolt_1
+
+view Z = detail(at: edge, dia: 8)
+dim c: chamfer edge
+finish face ra 3.2 "both sides" on workshop
+
+table marking "Marking|on the rim"
+row marking "DN {dn}  {material}"
+row marking "Heat {heat}" when heat != none
+note "Deburr all edges" on workshop

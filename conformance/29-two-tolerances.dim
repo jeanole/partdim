@@ -1,0 +1,6 @@
+// expect: error D18
+// rule: one size has one tolerance
+// part: two-tolerances.json
+partdim 0.2
+
+dim dia da

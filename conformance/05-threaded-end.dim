@@ -1,7 +1,11 @@
 // expect: ok
-// status: today
 // rule: a designation replaces the number of a threaded diameter
 // part: thread.json
+// shows: l | length | 30 | 30.0
+// shows: t | length | 12 | 12.0
+// shows: g | diameter | 18 | M18x1.5
+// shows: d | diameter | 10 | ⌀10.0
+// note: Thread M18x1.5, 12 mm long
 partdim 0.1
 
 point A = [da/2, 0]

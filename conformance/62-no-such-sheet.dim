@@ -1,0 +1,6 @@
+// expect: error D03
+// rule: the sheets are workshop and customer
+// part: ring-shape.json
+partdim 0.2
+
+dim l on office

@@ -1,9 +1,8 @@
 // expect: error D11
-// status: proposed
-// message: dimension "da": the text replaces the measured value; use <> for it
-// today: accepted
-// part: ring.part
-partdim 0.1
+// rule: the text 20 hides that da is 18
+// part: ring-shape.json
+// status: planned
+partdim 0.2
 
 point A = [da/2, 0]
 point B = [da/2, l]

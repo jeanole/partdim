@@ -1,0 +1,6 @@
+// expect: error D23
+// rule: an expression that has no value
+// part: ring.part
+partdim 0.2
+
+point A = [da/(l - l), 0]

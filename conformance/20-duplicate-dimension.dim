@@ -1,6 +1,5 @@
 // expect: error D06
-// status: today
-// message: das Maß „l“ gibt es schon
+// rule: a name once
 // part: ring.part
 partdim 0.1
 

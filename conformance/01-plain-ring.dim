@@ -1,7 +1,10 @@
 // expect: ok
-// status: today
 // rule: every size once, nothing twice
 // part: ring.part
+// shows: l | length | 30 | 30.0
+// shows: da | diameter | 18 | ⌀18.0
+// shows: d | diameter | 10 | ⌀10.0
+// note: Ring %%c18 / %%c10 x 30 mm
 partdim 0.1
 
 point A = [da/2, 0]

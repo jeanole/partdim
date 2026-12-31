@@ -1,0 +1,7 @@
+// expect: error D02
+// rule: a table stands above its rows
+// part: chamfered-ring.json
+partdim 0.2
+
+row marking "D={da:g}"
+table marking "Marking"

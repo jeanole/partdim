@@ -1,7 +1,10 @@
 // expect: ok
-// status: today
 // rule: a condition may compare a text; a statement that does not apply may name a missing point
 // part: sleeve.json
+// shows: l | length | 40 | 40.0
+// shows: d | diameter | 16 | ⌀16.0
+// shows: da | diameter | 30 | ⌀30.0
+// note: Open at both ends
 partdim 0.1
 
 point A = [da/2, 0]

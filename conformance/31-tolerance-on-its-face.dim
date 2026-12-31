@@ -1,0 +1,10 @@
+// expect: ok
+// rule: a tolerance is found by the faces it holds for, whatever the name
+// part: placed-tolerances.json
+// shows: d | diameter | 20 | ⌀20.0 H7
+// shows: da | diameter | 40 | ⌀40.0 -0.02/-0.04
+// shows: l | length | 50 | 50.0 ±0.2
+partdim 0.2
+
+dim dia d, da
+dim l

@@ -1,0 +1,11 @@
+// expect: ok
+// rule: all about a hole: diameter, position
+// part: cross-holes.json
+// shows: side.d | hole | 4 | ⌀4.0
+// shows: side.position | length | 20 | 20.0
+// shows: slanted.d | hole | 4 | ⌀4.0
+// shows: slanted.position | length | 16.905 | 16.9
+// open: diameter 30, diameter 80, z 60, around 70.001, around 90
+partdim 0.2
+
+dim hole side, slanted

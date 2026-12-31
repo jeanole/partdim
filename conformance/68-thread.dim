@@ -1,0 +1,15 @@
+// expect: ok
+// rule: a point on the root of a thread lies on the shape
+// part: thread-shape.json
+// shows: g | diameter | 18 | M18x1.5
+// shows: root | diameter | 16.16 | ⌀16.16
+// shows: d | diameter | 10 | ⌀10.0
+// shows: l | length | 30 | 30.0
+partdim 0.2
+
+point R = [16.16/2, l]
+point A = [da/2, 0]
+dim g: dia A "{thread}"
+dim root: dia R
+dim dia d
+dim l

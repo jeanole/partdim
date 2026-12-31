@@ -1,4 +1,4 @@
-partdim 0.1
+partdim 0.2
 
 point A = [da/2, 0]
 point B = [da/2, l]

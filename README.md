@@ -1,9 +1,8 @@
 # PartDim
 
-**The dimensioned drawing of a parametric part, as text.** PartDim says which
-sizes a drawing shows, from which points, on which side, and what the note
-says. Change an input of the part and the drawing follows, for every size of a
-family, without anyone touching a drawing.
+**The dimensioned drawing of a turned part, as text.** PartDim says which sizes,
+holes, notes and tables a drawing shows. Change an input of the part and the drawing
+follows, for every size of a family, without anyone touching a drawing.
 
 | as written | `l = 60`, `b = 3` |
 | --- | --- |
@@ -12,7 +11,7 @@ family, without anyone touching a drawing.
 Both drawings come from this one file ([`examples/bush.dim`](examples/bush.dim)):
 
 ```partdim
-partdim 0.1
+partdim 0.2
 
 point A = [dc/2, 0]
 point B = [da/2, l]
@@ -29,27 +28,24 @@ note "Bush %%c{da:g} / %%c{d:g} x {l:g} mm"
 note "Collar %%c{dc:g} x {b:g} mm" when b >= 4
 ```
 
-The part itself is an ordinary Partdown file beside it,
-[`examples/bush.part`](examples/bush.part). PartDim uses its names: `l`, `da`,
-`dc`. The fit H7 on the bore comes from there, too.
+The part itself is a file beside it, here an ordinary Partdown one,
+[`examples/bush.part`](examples/bush.part). PartDim uses its names: `l`, `da`, `dc`. The fit
+H7 on the bore comes from there, too.
 
 [Reference](docs/reference.md) · [Card for agents](docs/cheatsheet.md) ·
 [Specification](SPEC.md) · [Open questions](docs/open-questions.md)
 
 ## Why
 
-- **Text CAD stops before the drawing.** Languages such as Partdown describe a
-  solid in text that people and AI agents can read, compare and change. The
-  shop still asks for a dimensioned 2D drawing, and that is usually drawn by
-  hand or by code written for one part.
-- **You say what matters, not where it goes.** `dim l: A to B below` names two
-  points and a side. Rows, spacing and text positions are the job of the
-  program that draws.
-- **A wrong drawing is an error.** A dimension named like a value has to
-  measure that value. Point it at the wrong corner and the text is refused with
-  its line number, instead of printing a plausible wrong number.
-- **Every dimension has a name.** Tools, tolerances and hand edits can refer to
-  `l` or `da` and still find it after the part has changed.
+- **Text CAD stops before the drawing.** Languages such as Partdown describe a solid in text
+  that people and AI agents can read, compare and change. The shop still asks for a
+  dimensioned drawing, usually made by hand or by code written for one part.
+- **You say what matters, not where it goes.** Rows, spacing and text positions are the job
+  of the program that draws.
+- **A wrong drawing is an error.** A dimension named like a value has to measure that value,
+  and a size the shape does not have is refused, with the line number, instead of printed.
+- **Every dimension has a name.** Tools, tolerances and hand edits still find `l` after the
+  part has changed.
 
 ## Try it
 
@@ -58,85 +54,102 @@ git clone https://github.com/jeanole/partdim
 cd partdim
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
-partdim examples/bush.dim --set l=60 --set b=3
+partdim examples/flange.dim
+```
+
+This is a flange with a circle of holes and the table of its marking,
+[`examples/flange.dim`](examples/flange.dim). Its shape comes as data,
+[`examples/flange.json`](examples/flange.json), so most sizes need only their name:
+
+```partdim
+partdim 0.2
+
+dim dia da, d
+dim l
+dim hole bolt_1
+dim first: angle right to bolt_1
+
+view Z = detail(at: edge, dia: 8)
+dim c: chamfer edge
+finish face ra 3.2 "both sides" on workshop
+
+table marking "Marking|on the rim"
+row marking "DN {dn}  {material}"
+row marking "Heat {heat}" when heat != none
+note "Deburr all edges" on workshop
 ```
 
 ```text
-l           length            60  below
-b           length             3  above
-dc          diameter          45  left
-d           diameter        27.2  right  H7
-da          diameter          36  right
-note: Bush Ø36 / Ø27.2 x 60 mm
+da            diameter          120  ⌀120.0
+d             diameter           50  ⌀50.0 H7
+l             length             18  18.0
+bolt_1.d      hole               11  6x ⌀11.0
+bolt_1.circle pitch circle       90  ⌀90.0
+bolt_1.pitch  around             60  60.0°
+first         around             30  30.0°
+c             chamfer             1  1.0x45°
+finish: Ra 3.2 both sides  at [40, 18]  on workshop
+detail: Z ⌀8 at [60, 17]
+table: marking  Marking | on the rim
+       DN 50  1.4571
+note: Deburr all edges  on workshop
 ```
 
-It needs Python 3.11 or newer and nothing else. `--json` gives the same as data,
-with the measured points. In Python the values are a plain `dict`:
+It needs Python 3.11 or newer and nothing else. `--json` gives everything as data,
+`--set heat=A17` another value. In Python:
 
 ```python
 import partdim
 
-sheet = partdim.lesen(text, {"d": 27.2, "da": 36, "dc": 45, "b": 6, "l": 30})
-sheet.masse       # dimensions: name, kind, points, value, side, text, tolerance
-sheet.linien      # lines across the axis
-sheet.hinweis     # lines of the note
-sheet.warnungen   # what is not wrong, but worth a look
+drawing = partdim.read(text, {"d": 50, "da": 120, "l": 18}, profile=[...], holes=[...])
+drawing.dimensions   # name, kind, value, printed, points, sheet, tolerance, ...
+drawing.tables       # with their rows
+drawing.open         # sizes no dimension gives
+drawing.warnings     # what is not wrong, but worth a look
 ```
 
 ## What it can say
 
 | You want | You write | |
 | --- | --- | --- |
-| a length along the axis | `dim l: A to B below` | [Lengths](docs/reference.md#lengths) |
-| a diameter | `dim d: dia A right` | [Diameters](docs/reference.md#diameters) |
-| an angle | `dim w: angle A from S to K` | [Angles](docs/reference.md#angles) |
-| a designation in place of the number | `dim g: dia B right "M18x1.5"` | [Text](docs/reference.md#text-in-place-of-the-number) |
-| a line across the axis | `cross hidden at z (dia: d)` | [Lines](docs/reference.md#lines-across-the-axis) |
-| the note under the drawing | `note "DN {dn}, {l:g} mm"` | [Note](docs/reference.md#note) |
-| something only for some sizes | `… when b >= 4` | [Conditions](docs/reference.md#conditions) |
-| a fit or a tolerance | in the part; the dimension of the same name prints it | [Tolerances](docs/reference.md#tolerances) |
-
-## How it fits together
-
-| File | Says | Written in |
-| --- | --- | --- |
-| `bush.part` | what the part is | Partdown |
-| `bush.dim` | what its drawing shows | **PartDim** |
-
-PartDim takes names with values and never asks how they came about. The command
-reads the numbers of a simple Partdown part, or a JSON file with values from
-anywhere else ([which ones](docs/reference.md#values)). It does not build the
-solid.
+| a size by its value | `dim l` · `dim dia d, k` | [Sizes](docs/reference.md#sizes-by-value) |
+| everything about a hole | `dim hole bolt_1` | [Holes](docs/reference.md#holes-and-angles-around) |
+| a length or diameter from points | `dim l: A to B below` · `dim d: dia A` | [Points](docs/reference.md#measures-from-points) |
+| an angle, a chamfer | `dim w: angle A from S to K` · `dim c: chamfer A` | [Points](docs/reference.md#measures-from-points) |
+| all angles of the end view | `dim taps: angles around tap_# from up` | [Holes](docs/reference.md#holes-and-angles-around) |
+| the rest by itself | `extra auto` | [Added](docs/reference.md#what-is-added) |
+| an enlarged detail | `view Z = detail(at: A, dia: 8)` | [Details](docs/reference.md#details-surfaces-notes) |
+| a surface symbol, a note | `finish A ra 3.2` · `note "DN {dn}"` | [Details](docs/reference.md#details-surfaces-notes) |
+| a table | `table marking "Marking"` · `row marking "DN {dn}"` | [Tables](docs/reference.md#tables) |
+| something on one sheet only | `… on workshop` · `… on customer` | [Sheets](docs/reference.md#sheets-conditions-repeats) |
+| something for some sizes only | `… when b >= 4` | [Conditions](docs/reference.md#sheets-conditions-repeats) |
+| a fit or a tolerance | in the part; the dimension prints it | [Tolerances](docs/reference.md#tolerances) |
 
 ## Where it stands
 
-Early draft, version 0.1. The language may still change.
+Version 0.2, early: the language may still change.
 
-- **Works:** turned parts, one view along the axis; everything in the table
-  above. `conformance/` holds 27 cases an interpreter has to meet.
-  Two of them need a program that knows the solid or draws; `run.py` runs the
-  other 25 here.
-- **Specified, not built:** radii, chamfers, hole patterns, reference
-  dimensions, number of decimals, surface finish, further views, and the check
-  that every size is given exactly once. `SPEC.md` marks each of them
-  **[proposed]**.
-- **Not in this repository:** a program that draws. This one reads the text,
-  measures and checks. The pictures here come from the CAD application PartDim
-  was made for; hatching and visible edges were added for these pages.
-- **Not decided:** how to measure from faces and frames of a part, and drawings of
-  parts that are not turned ([open questions](docs/open-questions.md)).
-- Function names and messages are still German. The language itself is English.
+- **Works:** turned parts with holes along, across or slanted to the axis; everything in the
+  table above is read, measured and checked. `conformance/` holds 56 cases; `run.py` meets
+  53 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  program that draws.
+- **Not in this repository:** a program that draws, and one that builds solids. The shape,
+  with its holes, comes [as data](SPEC.md#2-the-part-as-data). With a `.part` file only its
+  numbers are read: measures from points work, looking a size up on the shape does not, and
+  the message says so. The pictures on these pages come from a CAD application that uses
+  PartDim; hatching and visible edges were added to them.
+- **Not covered:** parts that are not turned, and
+  [more](SPEC.md#10-not-implemented-not-covered).
 
-- **Next:** [draft 0.2](docs/draft-0.2.md) adds holes, an end view, details, two sheets,
-  tables such as the marking of a part, and must dimensions beside automatic ones. It needs the built solid, so the
-  command here refuses it and says so. Its cases are in `conformance/draft-0.2/`.
+**Changed from 0.1:** a file that says `partdim 0.1` still works and gives the same numbers.
+The Python names, the messages and the keys of `--json` are now English and different:
+`partdim.read`, `PartError`, `TextError`, `Drawing.dimensions`. The old names are gone.
 
 ## Take part
 
-The most useful thing right now is a drawing PartDim cannot describe: a photo or
-sketch of a real one, and what is missing. Then the
-[open questions](docs/open-questions.md), where the language could still go
-either way.
+The most useful thing right now is a drawing PartDim cannot describe: a photo or sketch of a
+real one, and what is missing. Then the [open questions](docs/open-questions.md), where the
+language could still go either way.
 
 ```sh
 pip install pytest
@@ -148,12 +161,12 @@ If `partup` is on the path, the tests also check every Partdown file here with i
 
 ## Related
 
-- [Partdown](https://pzfreo.github.io/partup/partdown-2/) is the text language for
-  solids by Anthropic, in which the parts here are written.
-- [PartUp](https://github.com/pzfreo/partup) is an independent open-source program
-  that builds Partdown parts as STEP files.
-- [PartParam](https://github.com/jeanole/partparam) is a separate language for
-  tables, choices and rules that feed values into a part; PartDim does not need it.
+- [Partdown](https://pzfreo.github.io/partup/partdown-2/) is the text language for solids by
+  Anthropic, in which the parts here are written.
+- [PartUp](https://github.com/pzfreo/partup) is an independent open-source program that builds
+  Partdown parts as STEP files.
+- [PartParam](https://github.com/jeanole/partparam) is a separate language for tables, choices
+  and rules that feed values into a part; PartDim does not need it.
 
 PartDim is not affiliated with Partdown, PartUp or Anthropic.
 

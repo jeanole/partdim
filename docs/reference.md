@@ -1,27 +1,24 @@
 # Reference
 
-What PartDim can say today, statement by statement. The exact rules and what is
-planned are in the [specification](../SPEC.md). Every example below is a file in
-[`examples/`](../examples) and is run by the tests.
+What PartDim can say, by example. The exact rules are in the [specification](../SPEC.md).
+Every example below is a file in [`examples/`](../examples) and is run by the tests.
 
-- [The file](#the-file): [values](#values) · [points](#points)
-- [Dimensions](#dimensions): [lengths](#lengths) · [diameters](#diameters) ·
-  [angles](#angles) · [text in place of the number](#text-in-place-of-the-number) ·
-  [tolerances](#tolerances)
-- [Beside the dimensions](#beside-the-dimensions):
-  [lines across the axis](#lines-across-the-axis) · [note](#note) ·
-  [conditions](#conditions)
+- [The file and its part](#the-file-and-its-part)
+- [Measures from points](#measures-from-points)
+- [Sizes by value](#sizes-by-value) · [Holes and angles around](#holes-and-angles-around) ·
+  [What is added](#what-is-added)
+- [Details, surfaces, notes](#details-surfaces-notes) · [Tables](#tables)
+- [Tolerances](#tolerances)
+- [Sheets, conditions, repeats](#sheets-conditions-repeats)
 - [What is checked](#what-is-checked)
-- [What the drawing program decides](#what-the-drawing-program-decides)
-- [What it cannot say yet](#what-it-cannot-say-yet)
 
-## The file
+## The file and its part
 
 A PartDim file describes the drawing of one part. This is
 [`bush.dim`](../examples/bush.dim), complete:
 
 ```partdim
-partdim 0.1
+partdim 0.2
 
 point A = [dc/2, 0]
 point B = [da/2, l]
@@ -40,70 +37,41 @@ note "Collar %%c{dc:g} x {b:g} mm" when b >= 4
 
 ![The drawing: a bush with a collar, five dimensions and a note](img/bush.svg)
 
-The first line names the language and its version. After it stands one statement
-per line: `point`, `dim`, `cross` or `note`. An open bracket or a trailing `=` or
-`,` continues a line. `//` starts a comment.
+The first line names the language and its version. After it stands one statement per line. An
+open bracket or a trailing `=` or `,` continues a line. `//` starts a comment.
 
-The file says nothing about the solid. The part is a file of its own beside it, here
-[`bush.part`](../examples/bush.part). It is written in Partdown, which has its
-[own documentation](https://pzfreo.github.io/partup/partdown-2/).
+`d`, `da`, `l` are names of the part. PartDim uses them and never defines or changes one. The
+command takes them from the file of the same name beside the drawing, or from the one given
+with `--part`:
 
-### Values
+- **`NAME.json`**, the full form: values, points, frames, the profile, holes and tolerances
+  ([all keys](../SPEC.md#2-the-part-as-data)). [`flange.json`](../examples/flange.json) is one.
+- **`NAME.part`**, a Partdown 2 part. Read are only the numbers of its parameters and `let`
+  bindings, and its size fits. The solid is not built, so nothing can be looked up on the
+  shape or checked against it.
 
-`d`, `da`, `l` are names of the part. PartDim uses them and never defines or changes
-one. The command takes them from the file of the same name beside the drawing, or
-from the one given with `--part`:
+`--set NAME=VALUE` replaces an input. It changes a value, not a shape given as data: with
+`NAME.json` a dimension of that name is then refused, because it no longer measures its value.
 
-- **`NAME.part`**, a Partdown 2 part. Read are the numbers of its parameters and
-  `let` bindings, and its size fits. Nothing else is looked at, and the part is
-  not checked; that is the job of a Partdown program. A binding that is not a
-  plain number (a list, a formula, a member of something else) is passed over.
-  Using it is an error that says so. A unit Partdown 2 does not have (`1 inch`)
-  is an error, too, and so is a part of more than 500 000 characters.
-- **`NAME.json`**, for values from anywhere else. They may also be texts or `true`
-  and `false`. `points` and `tolerances` may be left out:
+## Measures from points
 
-```json
-{
-  "values": {"d": 20, "form": "blind"},
-  "points": {"I": [10, 50]},
-  "tolerances": {"d": {"fit": "H7"}}
-}
-```
+`point NAME = [r, z]` names a place in the half section: `r` is the distance from the axis (the
+**radius**), `z` the position along it. The axis runs from left to right. Both may be any
+expression over the values: `[(d + da)/4, l - t]`.
 
-`--set NAME=VALUE` replaces a parameter, or gives the number of a binding that
-could not be read. Lengths are in mm, angles in degrees.
-
-### Points
-
-`point NAME = [r, z]` names a place in the half section: `r` is the distance from
-the axis (the **radius**), `z` the position along it. The axis runs from left to
-right. Both may be any expression over the values: `[(d + da)/4, l - t]`.
-
-A point has to stand above the statement that uses it. Points that come with the
-values are known from the start.
-
-## Dimensions
-
-`dim NAME: …` adds one dimension. **The name matters.** If a value of the same
-name exists, the dimension has to measure it, to 0.01:
+`dim NAME: …` adds one dimension. **The name matters.** If a value of the same name exists, the
+dimension has to measure it:
 
 ```text
-Zeile 8: das Maß „l“ misst 29, der Wert ist 30
+line 8: the dimension "l" measures 29, the value is 30 [D01]
 ```
 
-A value that is no finite number, such as the text `"30"`, cannot be measured and
-is refused as well. A dimension with a name of its own is measured and printed
-without that check. Names count once per drawing; upper and lower case are the same.
-
-### Lengths
-
-`dim l: A to B below` is the distance of A and B **along the axis**. `above` or
-`below` is the side of the part it stands on. The order of the points does not
-matter, and their radii only decide where the extension lines begin.
+**Lengths.** `dim l: A to B below` is the distance **along the axis**. The side, `above` or
+`below`, may be left out; the drawing program then chooses. With `left` or `right` the distance
+is measured across the axis.
 
 ```partdim
-partdim 0.1
+partdim 0.2
 
 point P = [15, 0]
 point Q = [15, a]
@@ -115,26 +83,20 @@ dim b: Q to R above
 dim l: P to S below
 ```
 
-The part is [`shaft.part`](../examples/shaft.part). Its last step has no
-dimension of its own: it follows from the other three.
-(The diameters are left out here to keep the example short.)
-Lengths that touch end to end share a row.
+The part is [`shaft.part`](../examples/shaft.part). Its last step has no dimension of its own: it
+follows from the other three. (The diameters are left out to keep the example short.)
 
 ![The stepped shaft with a chain of two lengths above and the total length below](img/shaft.svg)
 
-### Diameters
+**Diameters.** `dim da: dia B right` is twice the radius of B; `left` or `right` is the end of the
+part it stands beyond.
 
-`dim da: dia B right` is twice the radius of B. `left` or `right` is the end of
-the part it stands beyond. Several on one side are placed side by side, the
-smallest next to the part.
-
-### Angles
-
-`dim w: angle A from S to K` is the angle at A between the lines to S and to K,
-at most 180°.
+**Angles.** `dim w: angle A from S to K` is the angle at A between the lines to S and to K, at most
+180°. S need not be a corner of the part. Here it is straight above A, so that the angle is
+measured from the end face:
 
 ```partdim
-partdim 0.1
+partdim 0.2
 
 point A = [dk/2, 0]
 point K = [da/2, zk]
@@ -149,19 +111,15 @@ dim dk: dia A left
 dim d: dia I left
 ```
 
-The part is [`chamfer.part`](../examples/chamfer.part). S does not have to be a
-corner of the part. Here it is the point straight above A, so that the angle is
-measured from the end face.
-
 ![A bush with a 45 degree chamfer, dimensioned by its angle](img/angle.svg)
 
-### Text in place of the number
+**Chamfers.** `dim c: chamfer A` prints `1.0x45°` for the bevelled edge at A. It needs the profile.
 
-A string after a dimension is printed instead of the measured number. It is
-meant for designations:
+**Text in place of the number.** A string after a dimension is printed instead of the number; `<>`
+in it stands for the number, as in `"<> clear"`. Without `<>` it is meant for designations:
 
 ```partdim
-partdim 0.1
+partdim 0.2
 
 point A = [da/2, 0]
 point B = [da/2, l]
@@ -177,27 +135,87 @@ note "Thread M18x1.5, {t:g} mm long"
 
 ![A bush with an external thread, its diameter printed as M18x1.5](img/thread.svg)
 
-The part is [`thread.part`](../examples/thread.part). PartDim only prints the
-designation. The thin root line and the limit of the thread in the picture are the
-drawing program's work, from what it knows about the thread.
+The part is [`thread.part`](../examples/thread.part). A text without `<>` hides the number, and
+nothing compares the two.
 
-The text may contain values, as in a [note](#note): `"{thread}"`.
+**`ref`** at the end marks an auxiliary dimension: `dim rest: S to B above ref` prints `(17.75)`.
 
-A text hides the measured number and nothing compares the two. Use it where the
-number is not wanted, never to correct one.
+## Sizes by value
 
-### Tolerances
+If the part gives its profile, most sizes need only their name. `dim l` finds the length of the
+value `l` on the shape, `dim dia da, k` the diameters: a hole (`6x ⌀11.0`), a turned surface or a
+pitch circle. A size the shape does not have is refused:
 
-A tolerance belongs to the part, not to one of its drawings, so there is no
-statement for it here. **The dimension of the same name prints it.** In
-[`bush.part`](../examples/bush.part) the bore carries a fit named `d`; `dim d` in
-`bush.dim` therefore prints 27.2 H7.
+```text
+line 3: the shape has no diameter l = 40 [D15]
+```
 
-From a Partdown part come fits of a size. Deviations come with JSON values, as in
+This is [`flange.dim`](../examples/flange.dim); what the command prints for it stands in the
+[README](../README.md#try-it):
+
+```partdim
+partdim 0.2
+
+dim dia da, d
+dim l
+dim hole bolt_1
+dim first: angle right to bolt_1
+
+view Z = detail(at: edge, dia: 8)
+dim c: chamfer edge
+finish face ra 3.2 "both sides" on workshop
+
+table marking "Marking|on the rim"
+row marking "DN {dn}  {material}"
+row marking "Heat {heat}" when heat != none
+note "Deburr all edges" on workshop
+```
+
+## Holes and angles around
+
+A hole is named by a **frame** on its axis. `dim hole bolt_1` gives all about it: diameter and
+count, pitch circle or position, pitch. `dim q: dia tap_1` is only its diameter, `dim h: tap_1 to
+face` its distance from the frame `face`.
+
+`dim w: angle tap_1 to tap_2` is the angle between two holes in the end view. `up`, `down`, `left`
+and `right` may stand in place of a frame. `dim taps: angles around tap_# from up` goes once
+around, from each hole to the next; `tap_#` stands for `tap_1`, `tap_2`, …. The last angle closes
+the circle and is printed in parentheses.
+
+## What is added
+
+`extra auto` adds every size the text leaves open, and nothing twice. `extra auto` alone dimensions
+a whole part. Without it nothing is added, and the command lists what is `open`. Which rules it
+follows stands in the [specification](../SPEC.md#5-named-and-added-dimensions). It cannot know which
+size matters for the function of the part: name those.
+
+## Details, surfaces, notes
+
+- `view Z = detail(at: A, dia: 8)` draws the circle around A enlarged. Lengths, angles, surfaces and
+  notes that end in `in Z` stand there.
+- `finish A ra 3.2 "both sides"` puts a surface symbol at A.
+- `note "Deburr"` is a line under the drawing, `note "no burr" at A` a text with a leader. `{name}`
+  inserts a value, `{name:g}` a number without trailing zeros, `{name:.1f}` one with one decimal,
+  `%%c` is ⌀.
+- `cross hidden at z (dia: d)` draws a dashed line across the axis, `cross center …` a dash-dotted one.
+- `mark ring(dia: k, count: 8)` draws ticks on a circle of the end view, `flow a to b` the arrow of
+  the flow.
+
+## Tables
+
+`table marking "Marking|on the rim"` is a framed table with title and subtitle, each `row marking
+"…"` its next line. What only the order knows, such as the heat of the material, comes as a value of
+the part and is left out with `when` while it is unknown: `row marking "Heat {heat}" when heat !=
+none`.
+
+## Tolerances
+
+A tolerance belongs to the part, so there is no statement for it here. **The dimension of the same
+name prints it.** Fits come from a Partdown part, all tolerances from JSON, as in
 [`ring.json`](../examples/ring.json) for this drawing:
 
 ```partdim
-partdim 0.1
+partdim 0.2
 
 point A = [da/2, 0]
 point B = [da/2, l]
@@ -210,93 +228,28 @@ dim da: dia B right
 
 ![A ring with a fit H7, one-sided deviations and a symmetric tolerance](img/tolerances.svg)
 
-| In JSON | Printed |
-| --- | --- |
-| `{"fit": "H7"}` | H7 |
-| `{"plus": 0.2, "minus": 0.2}` | ±0.2 |
-| `{"plus": 0, "minus": 0.1}` | upper deviation 0, lower deviation −0.1 |
+In JSON a tolerance may also say [where it holds](../SPEC.md#7-tolerances). Then the dimension that
+measures the same faces prints it, whatever its name. A tolerance that no dimension shows is a
+warning.
 
-A tolerance that no dimension shows is a warning. That dimension and tolerance mean
-the same face is for a program to check that knows the solid.
+## Sheets, conditions, repeats
 
-PartUp 0.2.27 accepts a fit on the wall of a hole and on the sides of an extruded
-circle. It refuses one on a revolved face, and it refuses deviations. Where the part
-cannot carry a tolerance, a text can: `dim d: dia I right "%%c{d:g} H7"`. Whether
-PartDim should get a statement of its own for this is an
-[open question](open-questions.md#5-where-do-tolerances-belong).
+- `… on workshop` or `… on customer` puts a statement on one of two sheets. The same name may stand on
+  each once, measured or worded differently.
+- `… when b >= 4` lets a statement apply for some values only. Two statements may share a name if only
+  one of them applies. `when b >= 4 {` begins a block of several.
+- `each t in taps { … }` repeats statements for every row of a table of the part, `each i in 1..4 { … }`
+  for every number. Inside, `tap_#` is `tap_1`, then `tap_2`.
 
-## Beside the dimensions
-
-### Lines across the axis
-
-`cross hidden at z (dia: d)` draws a dashed line of length `d` across the axis,
-`cross center at z (dia: d)` a dash-dotted one: the end of a thread inside a
-bore, the boundary of two zones.
-
-### Note
-
-Each `note "…"` is one line under the drawing. `{name}` inserts a value,
-`{name:g}` a number without trailing zeros, `{name:.1f}` with one decimal, and
-`%%c` the diameter sign.
-
-### Conditions
-
-Any statement may end in `when` and a condition. The collar of the bush gets its
-line in the note only from 4 mm on:
-
-`note "Collar %%c{dc:g} x {b:g} mm" when b >= 4`
-
-Two statements may share a name, as long as only one of them applies:
-
-- `dim da: dia B right when l > 20`
-- `dim da: dia A right when l <= 20`
-
-A condition compares numbers or texts, `form == "blind"`, and joins them with `and`,
-`or` and `not`. A statement that does not apply still has to be written correctly, but
-the points it names need not exist.
+The order is: statement, `ref`, `in Z`, `on workshop`, `when …`.
 
 ## What is checked
 
-A text is refused, with the number of the line, if
+A text is refused with the number of the line and the id of the [rule](../SPEC.md#8-rules): a statement
+that cannot be read, an unknown name, a dimension that does not measure the value it is named after or
+measures nothing, a point off the shape, a size the shape does not have, a name used twice, data that is
+missing. In Python that is `partdim.TextError`; its base class `partdim.PartError` stands for part data
+that is wrong.
 
-- its first line does not name the version,
-- a statement cannot be read or is not one of PartDim,
-- a name is unknown,
-- a dimension uses an unknown point,
-- a dimension does not measure the value it is named after, or that value is no
-  number,
-- two points or two dimensions that apply have the same name,
-- a dimension measures nothing: its points coincide or lie on one line,
-- a placeholder in a text is wrong.
-
-A value the part does not allow is told apart from an error in a text:
-`partdim.TeilFehler` for the first, its subclass `TextFehler` for the second.
-
-A warning is given for a tolerance that no dimension shows, and for a dimension named
-after a value that could not be read.
-
-**Not checked yet:** that no size is given twice, that none is missing, and that
-the points lie on the part. [How it could be done](../SPEC.md#61-deciding-d08-and-d09)
-is worked out in the specification.
-
-## What the drawing program decides
-
-Rows and their order, distances, text height, arrowheads, scale, sheet and title
-block, line types, hatching, how a thread is drawn. The text states none of
-these, so a drawing can move to another sheet or house style without a change to
-the part.
-
-## What it cannot say yet
-
-| Missing | Until then |
-| --- | --- |
-| radii and chamfers | a note, or an angle and a length |
-| hole patterns and end views | a note |
-| dimensions in parentheses | leave them out |
-| number of decimals (one is printed) | a text, with care |
-| surface finish, form and position tolerances, datums | a note |
-| lengths from a face or frame of the part | a point with its radius and position |
-| parts that are not turned | – |
-
-Radii, chamfers, hole patterns, end views, parentheses, decimals and surface finish
-have a proposed syntax in the [specification](../SPEC.md#4-statements).
+**Not checked:** that a text without `<>` agrees with the number, and that named dimensions form no
+closed chain.

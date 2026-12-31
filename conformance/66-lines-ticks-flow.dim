@@ -1,0 +1,11 @@
+// expect: ok
+// rule: what stands beside the dimensions
+// part: flange.json
+// open: diameter 30, diameter 80, z 40, hole 9, pitch_circle 55, around 60, hole 6, position 12, around 30
+partdim 0.2
+
+point P = [da/2, 0]
+flow P to face
+mark ring(dia: k, count: 4, start: 45)
+cross center at l/2 (dia: da + 6)
+cross hidden at 10 (dia: d) on workshop

@@ -1,8 +1,10 @@
 // expect: ok
-// status: today
 // rule: measures follow the selected size
 // part: ring.part
 // set: d=12.5 da=22 l=35
+// shows: l | length | 35 | 35.0
+// shows: da | diameter | 22 | ⌀22.0
+// shows: d | diameter | 12.5 | ⌀12.5
 partdim 0.1
 
 point A = [da/2, 0]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "partdim"
-version = "0.1.0"
+version = "0.2.0"
 description = "What the drawing of a parametric part shows, as text"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -15,7 +15,8 @@ dependencies = []
 partdim = "partdim_cli:main"
 
 [tool.setuptools]
-py-modules = ["partdim", "partdim_cli", "partdim_expr", "partdim_partdown"]
+py-modules = ["partdim", "partdim_auto", "partdim_cli", "partdim_expr",
+              "partdim_partdown", "partdim_shape"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

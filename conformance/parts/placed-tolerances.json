@@ -1,0 +1,10 @@
+{
+  "values": {"d": 20, "da": 40, "l": 50},
+  "points": {"A": [20, 0], "B": [20, 50], "I": [10, 50]},
+  "profile": [[10, 0], [20, 0], [20, 50], [10, 50]],
+  "tolerances": {
+    "bore": {"fit": "H7", "size": "I"},
+    "length": {"plus": 0.2, "minus": 0.2, "distance": ["A", "B"]},
+    "da": {"plus": -0.02, "minus": 0.04, "size": "B"}
+  }
+}

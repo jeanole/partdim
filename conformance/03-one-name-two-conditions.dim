@@ -1,7 +1,9 @@
 // expect: ok
-// status: today
 // rule: a name may repeat where only one of its statements applies
 // part: ring.part
+// shows: l | length | 30 | 30.0
+// shows: d | diameter | 10 | ⌀10.0
+// shows: da | diameter | 18 | ⌀18.0
 partdim 0.1
 
 point A = [da/2, 0]

@@ -1,0 +1,6 @@
+// expect: error D24
+// rule: a half section has no r below 0
+// part: refused/below-the-axis.json
+partdim 0.2
+
+extra auto

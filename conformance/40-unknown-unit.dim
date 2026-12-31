@@ -1,6 +1,5 @@
-// expect: error
-// status: today
-// message: „inch“ ist keine Einheit von Partdown 2
+// expect: error D24
+// rule: a unit Partdown does not have
 // part: refused/inch.part
 partdim 0.1
 

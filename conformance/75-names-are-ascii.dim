@@ -1,0 +1,6 @@
+// expect: error D03
+// rule: a name has letters of a to z
+// part: ring.part
+partdim 0.2
+
+dim mañe: A to B

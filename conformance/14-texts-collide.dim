@@ -1,8 +1,7 @@
 // expect: finding D05
-// status: today
-// needs: host
-// message: „d“ trifft „linie da“
+// rule: a long text beside a second diameter
 // part: ring.part
+// needs: drawing
 partdim 0.1
 
 point A = [da/2, 0]

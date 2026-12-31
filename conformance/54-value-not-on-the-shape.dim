@@ -1,0 +1,6 @@
+// expect: error D15
+// rule: no diameter of the shape is l = 40
+// part: flange.json
+partdim 0.2
+
+dim dia l

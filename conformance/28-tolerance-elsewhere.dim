@@ -1,9 +1,7 @@
-// expect: error
-// status: today
-// needs: host
-// message: das Maß „seat“ misst etwas anderes als die Toleranz
-// part: fitted.part
-partdim 0.1
+// expect: error D20
+// rule: dimension and tolerance of one name measure the same
+// part: fitted.json
+partdim 0.2
 
 point B = [da/2, l]
 dim seat: dia B right

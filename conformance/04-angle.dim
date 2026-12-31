@@ -1,7 +1,11 @@
 // expect: ok
-// status: today
-// rule: angle at a vertex, below 180 degrees
+// rule: angle at a vertex, at most 180 degrees
 // part: chamfer.part
+// shows: w | angle | 45 | 45.0°
+// shows: l | length | 30 | 30.0
+// shows: da | diameter | 18 | ⌀18.0
+// shows: dk | diameter | 14 | ⌀14.0
+// shows: d | diameter | 10 | ⌀10.0
 partdim 0.1
 
 point A = [dk/2, 0]

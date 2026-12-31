@@ -12,7 +12,7 @@ import pytest
 
 import partdim
 import partdim_cli
-from partdim import TeilFehler, TextFehler
+from partdim import PartError, TextError
 from partdim_partdown import MAX_TEXT, values
 
 HERE = pathlib.Path(__file__).parent.parent
@@ -26,74 +26,75 @@ NUMBERS = {"d": 27.2, "da": 36, "dc": 45, "b": 6, "l": 30}
 
 
 def test_the_measures_of_the_example():
-    b = partdim.lesen(BUSH, {**NUMBERS, "l": 35, "b": 5})
-    assert {m["name"]: m["wert"] for m in b.masse} == {
+    b = partdim.read(BUSH, {**NUMBERS, "l": 35, "b": 5})
+    assert {m["name"]: m["value"] for m in b.dimensions} == {
         "l": 35, "b": 5, "dc": 45, "d": 27.2, "da": 36}
-    assert [m["art"] for m in b.masse] == ["laenge"] * 2 + ["dia"] * 3
-    assert b.hinweis[0] == "Bush %%c36 / %%c27.2 x 35 mm"
+    assert [m["kind"] for m in b.dimensions] == ["length"] * 2 + ["diameter"] * 3
+    assert b.notes[0]["text"] == "Bush %%c36 / %%c27.2 x 35 mm"
 
 
 def test_a_condition_leaves_a_statement_out():
-    assert len(partdim.lesen(BUSH, {**NUMBERS, "b": 3}).hinweis) == 1
+    assert len(partdim.read(BUSH, {**NUMBERS, "b": 3}).notes) == 1
 
 
 def test_a_wrong_text_names_its_line():
-    with pytest.raises(TextFehler, match="Zeile 9: kein Punkt „X“"):
-        partdim.lesen(BUSH.replace("dim b: A to C", "dim b: A to X"), NUMBERS)
-    with pytest.raises(TextFehler, match="Zeile 3: „dc“ ist nicht bekannt"):
-        partdim.lesen(BUSH, {"d": 1})
+    with pytest.raises(TextError, match="line 9: no point \"X\""):
+        partdim.read(BUSH.replace("dim b: A to C", "dim b: A to X"), NUMBERS)
+    with pytest.raises(TextError, match="line 3: \"dc\" is not known"):
+        partdim.read(BUSH, {"d": 1})
 
 
 def test_a_name_must_measure_its_value():
-    with pytest.raises(TextFehler, match="misst 45, der Wert ist 36"):
-        partdim.lesen(BUSH.replace("dim da: dia B", "dim da: dia A"), NUMBERS)
+    with pytest.raises(TextError, match="measures 45, the value is 36"):
+        partdim.read(BUSH.replace("dim da: dia B", "dim da: dia A"), NUMBERS)
 
 
 @pytest.mark.parametrize("value", [
     float("nan"), float("inf"), "30", "", True, None, [30], 10**400])
 def test_a_dimension_cannot_measure_what_is_no_number(value):
     text = "partdim 0.1\npoint A = [5, 0]\npoint B = [5, 30]\n"
-    with pytest.raises(TextFehler, match="Zeile 4: das Maß „l“ .*keine Zahl"):
-        partdim.lesen(text + "dim l: A to B below", {"l": value})
-    assert partdim.lesen(text + "dim x: A to B below", {"l": value}).masse
+    with pytest.raises(TextError, match='line 4: the dimension "l" .*no number'):
+        partdim.read(text + "dim l: A to B below", {"l": value})
+    assert partdim.read(text + "dim x: A to B below", {"l": value}).dimensions
 
 
 @pytest.mark.parametrize("first", ["", "partdim 9.0\n", "partdown 2\n",
                                    "dim {\n"])
 def test_the_first_line_names_the_version(first):
-    with pytest.raises(TextFehler, match="beginnt mit „partdim 0.1“"):
-        partdim.lesen(first + "point A = [1, 0]\n")
+    with pytest.raises(TextError, match='begins with "partdim 0.2"'):
+        partdim.read(first + "point A = [1, 0]\n")
 
 
 def test_points_may_come_with_the_values():
-    b = partdim.lesen("partdim 0.1\ndim d: dia I right", {"d": 20},
+    b = partdim.read("partdim 0.1\ndim d: dia I right", {"d": 20},
                       {"I": [10, 50]})
-    assert b.masse[0]["wert"] == 20
+    assert b.dimensions[0]["value"] == 20
 
 
 def test_the_dimension_of_the_same_name_carries_the_tolerance():
-    b = partdim.lesen(BUSH, NUMBERS, toleranzen={
+    b = partdim.read(BUSH, NUMBERS, tolerances={
         "d": {"fit": "H7"}, "l": {"plus": 0, "minus": 0.1},
         "seat": {"fit": "h6"}})
-    assert {m["name"]: partdim_cli.tolerance(m.get("toleranz"))
-            for m in b.masse} == {
+    assert {m["name"]: partdim_cli.tolerance(m["tolerance"])
+            for m in b.dimensions} == {
         "l": "+0/-0.1", "b": "", "dc": "", "d": "H7", "da": ""}
-    assert len(b.warnungen) == 1 and "„seat“" in b.warnungen[0]
+    assert ['"seat"' in w for w in b.warnings] == [False, True]
+    assert "profile" in b.warnings[0]
 
 
 @pytest.mark.parametrize("t", [{"fit": "seven"}, {"plus": 1}, "H7", {},
                                {"plus": 0, "minus": 0}])
 def test_a_wrong_tolerance_is_refused(t):
-    with pytest.raises(TeilFehler, match="Toleranz „d“"):
-        partdim.lesen(BUSH, NUMBERS, toleranzen={"d": t})
+    with pytest.raises(PartError, match='tolerance "d"'):
+        partdim.read(BUSH, NUMBERS, tolerances={"d": t})
 
 
 @pytest.mark.parametrize("bad", [
-    "__import__('os')", "d.real", "d ** 2", "[1][0]", "(lambda: 1)()",
+    "__import__('os')", "d.real", "d ** 2", "[1].append(2)", "(lambda: 1)()",
     "d if", "1e999", "open(d)"])
 def test_an_expression_only_calculates(bad):
-    with pytest.raises(TextFehler):
-        partdim.lesen(f"partdim 0.1\npoint A = [{bad}, 0]", NUMBERS)
+    with pytest.raises(TextError):
+        partdim.read(f"partdim 0.1\npoint A = [{bad}, 0]", NUMBERS)
 
 
 # --------------------------------------------- values of a Partdown part
@@ -127,7 +128,7 @@ def test_a_binding_reads_as_partdown_reads_it(text, value):
     "param a: length = 1 in 0..2 inch", "let a = 1 mm mm", "let a = (2) mm",
     "let a = 1\n mm"])
 def test_an_unknown_unit_is_refused(text):
-    with pytest.raises(TextFehler, match="Zeile [34]: .*Einheit"):
+    with pytest.raises(TextError, match="line [34]: .*unit"):
         part(text)
 
 
@@ -162,12 +163,12 @@ def test_reading_time_grows_with_the_length(statement):
 def test_a_part_has_a_largest_size():
     text = 'partdown 2 part "P" { let a = 1 }'
     assert values(text.ljust(MAX_TEXT))[0] == {"a": 1}
-    with pytest.raises(TextFehler, match="mehr als 500000 Zeichen"):
+    with pytest.raises(TextError, match="more than 500000 characters"):
         values(text.ljust(MAX_TEXT + 1))
 
 
 def test_a_string_without_an_end_is_refused():
-    with pytest.raises(TextFehler, match="Zeile 4: .*hört nicht auf"):
+    with pytest.raises(TextError, match="line 4: .*does not end"):
         part('let a = 1\nmaterial "steel\n')
 
 
@@ -182,24 +183,24 @@ def test_a_binding_that_is_no_number_is_named_when_it_is_used(text):
     v, _, _ = part(f"let a = {text}\nlet b = 3\nlet c = a + 1")
     assert v == {"b": 3}
     for name in "ac":
-        with pytest.raises(TextFehler, match=f"„{name}“ steht im Teil"):
-            partdim.lesen(f"partdim 0.1\npoint P = [{name}, 0]", v)
-    b = partdim.lesen("partdim 0.1\npoint P = [4, 0]\ndim a: dia P left", v)
-    assert "nicht geprüft" in b.warnungen[0]
+        with pytest.raises(TextError, match=f'"{name}" stands in the part'):
+            partdim.read(f"partdim 0.1\npoint P = [{name}, 0]", v)
+    b = partdim.read("partdim 0.1\npoint P = [4, 0]\ndim a: dia P left", v)
+    assert "is not checked" in b.warnings[0]
     assert values(f'partdown 2 part "P" {{ let a = {text} }}',
                   {"a": 5})[0] == {"a": 5}
 
 
 @pytest.mark.parametrize("given, reason", [
-    ({"x": 1}, "Unbekannte Eingaben: x"), ({"h": 1}, "Im Teil gerechnet"),
-    ({"n": 1.5}, "keine ganze Zahl"), ({"n": 9}, "erlaubt ist 1 bis 4"),
-    ({"n": "two"}, "keine Zahl")])
+    ({"x": 1}, "unknown inputs: x"), ({"h": 1}, "computed in the part"),
+    ({"n": 1.5}, "no whole number"), ({"n": 9}, "only 1 to 4"),
+    ({"n": "two"}, "no number")])
 def test_a_refused_input_is_told_apart_from_a_wrong_text(given, reason):
     text = 'partdown 2\npart "P" { param n: count = 2 in 1..4 "N" let h = n/2 }'
     assert values(text)[0] == {"n": 2, "h": 1}
-    with pytest.raises(TeilFehler, match=reason) as e:
+    with pytest.raises(PartError, match=reason) as e:
         values(text, given)
-    assert not isinstance(e.value, TextFehler)
+    assert not isinstance(e.value, TextError)
 
 
 @pytest.mark.parametrize("text", [
@@ -207,14 +208,14 @@ def test_a_refused_input_is_told_apart_from_a_wrong_text(given, reason):
     'partdown 2\npart "P" {', 'partdown 2\npart "P" { param a: text = 1 }',
     'partdown 2\npart "P" { param a: length = b }'])
 def test_a_part_it_cannot_read_is_refused(text):
-    with pytest.raises(TextFehler):
+    with pytest.raises(TextError):
         values(text)
 
 
 def test_a_tolerance_that_is_no_fit_is_a_warning():
     _, tolerances, warnings = part(
         "tolerance p = position(bore.wall, within: 0.05, from: [A])")
-    assert not tolerances and "„p“" in warnings[0]
+    assert not tolerances and '"p"' in warnings[0]
 
 
 # ------------------------------------------------- command and cases
@@ -226,7 +227,10 @@ def test_the_command_gives_data_or_the_reason(tmp_path, capsys):
     d = json.loads(capsys.readouterr().out)
     assert d["dimensions"][0] == {
         "name": "l", "kind": "length", "value": 30, "side": "below",
-        "points": [[22.5, 0], [18, 30]], "text": "", "tolerance": None}
+        "points": [[22.5, 0], [18, 30]], "holes": [None, None], "text": "",
+        "sheet": None, "ref": False, "detail": None, "printed": "30.0",
+        "tolerance": None}
+    assert d["added"] == {} and d["open"] is None
     assert d["dimensions"][3]["tolerance"] == {"fit": "H7"}
     assert partdim_cli.main([f, "--set", "zz=40"]) == 1
     assert "zz" in capsys.readouterr().err
@@ -239,7 +243,7 @@ def test_the_command_gives_data_or_the_reason(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("text", [
-    "[]", "{", '{"d": 1}', '{"values": {"d": [1]}}', '{"values": 1}',
+    "[]", "{", '{"d": 1}', '{"values": {"d": [[1]]}}', '{"values": 1}',
     '{"values": {"d": NaN}}', '{"values": {"d": 1e999}}', "[" * 200_000,
     '{"values": {"d": ' + "[" * 200_000 + "]" * 200_000 + "}}",
     '{"points": {"P": ' + "[" * 900 + "]" * 900 + "}}",
@@ -256,16 +260,32 @@ def test_the_conformance_cases():
     r = subprocess.run([sys.executable, str(HERE / "conformance" / "run.py")],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+    met, failed, planned, described = map(
+        int, re.findall(r"\d+", r.stdout.splitlines()[-1]))
     cases = list((HERE / "conformance").glob("*.dim"))
-    readme = (HERE / "README.md").read_text("utf-8")
+    assert met + planned + described == len(cases) and not failed
+    assert (planned, described) == (2, 1)       # as the README says in words
+    readme = " ".join((HERE / "README.md").read_text("utf-8").split())
     assert f"holds {len(cases)} cases" in readme
-    assert f"other {len(r.stdout.splitlines())} here" in readme
+    assert f"meets {met} of them" in readme
+
+
+def test_a_wrong_expectation_fails_a_case():
+    sys.path.insert(0, str(HERE / "conformance"))
+    import run
+    text = (HERE / "conformance" / "52-holes.dim").read_text("utf-8")
+    head = re.findall(r"^// (\w+): (.*)$", text, re.M)
+    assert run.check(run.Own(), text, head) == ""
+    for i, (key, line) in enumerate(head):
+        if key in ("shows", "adds"):
+            wrong = [*head[:i], (key, line + "0"), *head[i + 1:]]
+            assert run.check(run.Own(), text, wrong)
 
 
 @pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.dim")),
                          ids=lambda p: p.name)
 def test_every_example_reads(path):
-    assert partdim_cli.read(path).masse
+    assert partdim_cli.read(path).dimensions
 
 
 # ---------------------------------------------------------- the pages
@@ -275,9 +295,7 @@ BLOCKS = [(p, m[1], m[2]) for p in PAGES for m in
           re.finditer(r"^```(\w*)\n(.*?)^```$", p.read_text("utf-8"),
                       re.M | re.S)]
 REFUSED = sorted(HERE.glob("conformance/parts/refused/*.part"))
-# the cases of draft 0.2 are one host's texts, not Partdown files
-PARTS = sorted(p for p in set(HERE.rglob("*.part")) - set(REFUSED)
-               if "draft-0.2" not in p.parts)
+PARTS = sorted(set(HERE.rglob("*.part")) - set(REFUSED))
 
 
 def test_every_partdim_block_in_the_pages_is_an_example():
@@ -291,7 +309,7 @@ def test_every_partdim_block_in_the_pages_is_an_example():
 
 def test_a_block_says_what_it_is():
     for page, lang, text in BLOCKS:
-        assert lang == "partdim" or not text.startswith("partdim 0.1\n\n"), page
+        assert lang == "partdim" or not re.match(r"partdim 0.\d\n\n", text), page
         assert lang == "partdown" or not re.search(
             r"^\s*(partdown \d|part \"|param |let |sketch )", text, re.M), page
 
@@ -315,7 +333,7 @@ def test_partup_accepts_and_builds_every_part(path, tmp_path):
 def test_partup_refuses_what_the_reader_refuses(path):
     r = subprocess.run([partup(), "check", str(path)], capture_output=True)
     assert r.returncode != 0
-    with pytest.raises(TextFehler):
+    with pytest.raises(TextError):
         values(path.read_text("utf-8"))
 
 
@@ -344,7 +362,7 @@ def test_the_readme_shows_what_the_command_prints(capsys):
     command = re.search(r"^partdim (examples.*)$", readme, re.M)[1]
     file, *rest = shlex.split(command)
     assert partdim_cli.main([str(HERE / file), *rest]) == 0
-    shown = re.search(r"^```text\n(l .*?)^```$", readme, re.M | re.S)[1]
+    shown = re.search(r"^```text\n(da .*?)^```$", readme, re.M | re.S)[1]
     assert capsys.readouterr().out == shown
 
 
@@ -353,16 +371,190 @@ def test_the_links_between_the_pages_lead_somewhere():
         return {re.sub(r"[^\w -]", "", h.lower()).strip().replace(" ", "-")
                 for h in re.findall(r"^#+ (.+)$", p.read_text("utf-8"), re.M)}
     for page in PAGES:
-        for ziel in re.findall(r"\]\(([^)]+)\)", page.read_text("utf-8")):
-            if ziel.startswith("http"):
+        for link in re.findall(r"\]\(([^)]+)\)", page.read_text("utf-8")):
+            if link.startswith("http"):
                 continue
-            file, _, anchor = ziel.partition("#")
+            file, _, anchor = link.partition("#")
             p = (page.parent / file).resolve() if file else page
-            assert p.exists(), f"{page.name}: {ziel}"
-            assert not anchor or anchor in anchors(p), f"{page.name}: {ziel}"
+            assert p.exists(), f"{page.name}: {link}"
+            assert not anchor or anchor in anchors(p), f"{page.name}: {link}"
 
 
-def test_the_draft_is_refused_with_the_reason():
-    """0.2 measures the built body, which this tool does not have."""
-    with pytest.raises(partdim.TeilFehler, match="baut keinen"):
-        partdim.lesen("partdim 0.2\ndim dia d\n", {"d": 20})
+def test_every_rule_checked_here_has_a_case():
+    spec = (HERE / "SPEC.md").read_text("utf-8")
+    checked = set(re.findall(r"^\| (D\d\d) \|.*\| yes[^|]*\|$", spec, re.M))
+    cases = "".join(p.read_text("utf-8")
+                    for p in (HERE / "conformance").glob("*.dim"))
+    # D13 is refused as D03; D12 shows in what is printed
+    assert checked - set(re.findall(r"^// expect: error (D\d\d)$", cases,
+                                    re.M)) == {"D12", "D13"}
+
+
+# ------------------------------------------------------------ the shape
+
+RING = {"profile": [[10, 0], [20, 0], [20, 50], [10, 50]]}
+
+
+def on_ring(text, values=None, **more):
+    return partdim.read("partdim 0.2\n" + text,
+                        {"d": 20, "da": 40, "l": 50, **(values or {})},
+                        **{**RING, **more})
+
+
+def measured(b):
+    return {m["name"]: m["value"] for m in b.dimensions}
+
+
+@pytest.mark.parametrize("turn", [
+    lambda p: p, lambda p: p[::-1], lambda p: p[2:] + p[:2]])
+def test_the_profile_may_run_either_way_and_begin_anywhere(turn):
+    b = on_ring("dim dia d, da\ndim l\nextra auto",
+                profile=turn(RING["profile"]))
+    assert measured(b) == {"d": 20, "da": 40, "l": 50}
+    assert b.added == {"workshop": [], "customer": []}
+    assert b.open == {"workshop": [], "customer": []}
+
+
+def test_a_size_that_occurs_twice_is_shown_twice():
+    b = on_ring("dim c", {"c": 5}, profile=[
+        [10, 5], [12, 5], [12, 0], [20, 0], [20, 50], [12, 50], [12, 45],
+        [10, 45]])
+    assert measured(b) == {"c": 5, "c.2": 5}
+
+
+@pytest.mark.parametrize("data, reason", [
+    ({"profile": [[0, 0], [1, 0]]}, "encloses nothing"),
+    ({"profile": [[0, 0], [1, 0], [1, "2"]]}, "no number"),
+    ({"profile": [[0, 0], [1, 0], [1, True]]}, "no number"),
+    ({"profile": {"a": 1}}, "no list"),
+    ({"frames": {"f": {"origin": [0, 0, 0]}}}, "axis"),
+    ({"frames": {"f": {"origin": [0, 0, 0], "axis": [0, 0, 0]}}},
+     "no direction"),
+    ({"holes": [{"origin": [0, 0, 5], "axis": [1, 0, 0], "steps": []}]},
+     "no steps"),
+    ({"holes": [{"origin": [0, 0, 5], "axis": [1, 0, 0],
+                 "steps": [[0, 0, 9, 0]]}]}, "no radius"),
+    ({"holes": [{"origin": [0, 0, 5], "axis": [1, 0, 0],
+                 "steps": [[0, 1, 9, 1]], "blind": "no"}]}, "blind"),
+    ({"threads": [{"crest": 20}]}, "root"),
+    ({"profile": None, "holes": [{}]}, "need the profile"),
+    ({"points": {"P": [1]}}, "2 numbers"),
+    ({"tolerances": {"d": {"fit": "H7", "where": 1}}}, "where it holds"),
+    ({"tolerances": {"l": {"fit": "h9", "distance": [[20, 0], [20, 50]]}}},
+     "needs a diameter")])
+def test_wrong_data_of_the_shape_is_refused(data, reason):
+    with pytest.raises(PartError, match=reason) as e:
+        on_ring("dim l", **data)
+    assert e.value.rule == "D24" and not isinstance(e.value, TextError)
+
+
+@pytest.mark.parametrize("text, data", [
+    ("dim l", "profile"), ("dim dia d", "profile"), ("extra auto", "profile"),
+    ("point P = [20, 0]\ndim c: chamfer P", "profile"),
+    ("dim hole f", "frames"), ("dim w: angle f to up", "frames"),
+    ("dim w: angles around f_# from up", "frames")])
+def test_missing_data_is_named(text, data):
+    with pytest.raises(TextError, match=f'"{data}"') as e:
+        partdim.read("partdim 0.2\n" + text, {"d": 20, "l": 50})
+    assert e.value.rule == "D21" and e.value.line
+
+
+def test_without_a_shape_one_warning_says_so():
+    text = "partdim 0.2\npoint P = [7, 3]\ndim a: dia P\ndim b: dia P"
+    b = partdim.read(text)
+    assert measured(b) == {"a": 14, "b": 14} and len(b.warnings) == 1
+    assert "profile" in b.warnings[0] and b.open is None
+    assert not partdim.read("partdim 0.2\nnote \"x\"").warnings
+
+
+@pytest.mark.parametrize("path", sorted(
+    p for p in [*EXAMPLES.glob("*.dim"), *HERE.glob("conformance/0*.dim")]
+    if p.stem != "flange"), ids=lambda p: p.stem)
+def test_0_1_and_0_2_measure_the_same(path):
+    """A text of 0.1 with either header, the shape being of no concern."""
+    text = path.read_text("utf-8")
+    part = re.search(r"^// part: (.*)$", text, re.M)
+    part = (HERE / "conformance" / "parts" / part[1] if part
+            else partdim_cli.part_of(path))
+    data, _ = partdim_cli.read_part(part)
+    old, new = (partdim.read(re.sub(r"(?m)^partdim 0..$", f"partdim {v}",
+                                    text), **data) for v in ("0.1", "0.2"))
+    assert old.dimensions == new.dimensions and old.notes == new.notes
+    assert old.lines == new.lines and not old.warnings
+
+
+@pytest.mark.parametrize("text", [
+    "extra auto", "dim l", "dim l: A to B", "dim d: dia A", "table t \"x\"",
+    "dim l: A to B below on workshop", "dim l: A to B below ref",
+    "each i in 1..2 {\nnote \"x\"\n}", "dim l: A to B left"])
+def test_0_1_does_not_know_what_is_new(text):
+    with pytest.raises(TextError):
+        partdim.read("partdim 0.1\npoint A = [20, 0]\npoint B = [20, 50]\n"
+                     + text, {"l": 50, "d": 40}, **RING)
+
+
+def test_what_is_added_depends_on_the_sheet():
+    b = on_ring("extra auto on customer\ndim l")
+    assert b.extra == {"workshop": False, "customer": True}
+    assert not b.added["workshop"]
+    assert [m["name"] for m in b.added["customer"]] == ["auto.d1", "auto.d2"]
+    assert [o["value"] for o in b.open["workshop"]] == [20, 40]
+    assert not b.open["customer"]
+
+
+def test_a_tolerance_finds_its_faces():
+    b = on_ring("dim dia d, da\ndim l", tolerances={
+        "bore": {"fit": "H7", "size": [10, 25]},
+        "rim": {"fit": "H7", "size": [20, 25]},
+        "width": {"plus": 0.3, "minus": 0, "nominal": 49.8,
+                  "distance": [[15, 0], [20, 50]]}})
+    assert [m["tolerance"] for m in b.dimensions] == [
+        {"fit": "H7"}, {"fit": "H7"}, {"plus": 0.3, "minus": 0}]
+    assert b.dimensions[2]["printed"] == "49.8"
+    assert len(b.warnings) == 1 and "outside face" in b.warnings[0]
+
+
+def test_a_hole_is_measured_to_a_frame():
+    data = json.loads((HERE / "conformance" / "parts" / "flange.json")
+                      .read_text("utf-8"))
+    b = partdim.read("partdim 0.2\ndim h: tap_1 to face\ndim q: dia tap_1",
+                     **data)
+    assert measured(b) == {"h": 28, "q": 6}
+    assert b.dimensions[0]["holes"] == [6, None]
+
+
+@pytest.mark.parametrize("body", [
+    "each i in 1..200 {\neach j in 1..200 {\nnote \"x\" when i == 0\n}\n}",
+    "each i in 1..200 {\n" + "note \"x\" when i == sum([k for k in l])\n" * 90
+    + "}"])
+def test_repeating_has_an_end(body):
+    start = time.process_time()
+    with pytest.raises(TextError, match="computes too much") as e:
+        partdim.read("partdim 0.2\n" + body, {"l": list(range(1000))})
+    assert e.value.rule == "D22"
+    assert time.process_time() - start < 10
+
+
+def test_everything_in_the_result_is_plain_data(capsys):
+    for path in EXAMPLES.glob("*.dim"):
+        assert partdim_cli.main([str(path), "--json"]) == 0
+        d = json.loads(capsys.readouterr().out)
+        spec = (HERE / "SPEC.md").read_text("utf-8")
+        for key in d:
+            assert f"| `{key}` |" in spec
+        for m in d["dimensions"]:
+            assert f"`{m['kind']}`" in spec
+
+
+def test_the_repository_is_in_english():
+    """Letters and quotation marks German has and English does not."""
+    names = subprocess.run(["git", "-C", str(HERE), "ls-files"],
+                           capture_output=True, text=True).stdout.split()
+    if not names:
+        pytest.skip("needs git")
+    german = re.compile("[\u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df"
+                        "\u201e\u201c]")
+    for name in names:
+        if (HERE / name).exists():
+            text = (HERE / name).read_text("utf-8")
+            assert not german.search(text), name

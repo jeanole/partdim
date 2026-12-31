@@ -1,9 +1,7 @@
 // expect: error D10
-// status: proposed
-// message: dimension "t" ends at Q [7, 12], which is not on the shape
-// today: accepted
-// part: ring.part
-partdim 0.1
+// rule: a measured point lies on the shape
+// part: ring-shape.json
+partdim 0.2
 
 point A = [da/2, 0]
 point B = [da/2, l]

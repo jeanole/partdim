@@ -1,0 +1,475 @@
+"""The shape a drawing measures: a turned part as numbers.
+
+A closed half section, the holes bored into it, named frames and threads, as
+SPEC.md, section 2 defines them. :class:`Shape` checks the data and answers
+what a dimension asks: where a frame stands, which holes are alike, whether a
+point lies on the shape. Nothing here builds a solid.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from partdim_expr import MAX_SIZE, PartError, TextError, work
+
+SMALLEST = 1e-3             # mm, degrees
+EQUAL = 2e-3                # mm: values rounded to 0.001 still meet
+MAX_CORNERS = 500
+MAX_HOLES = 200
+MAX_FRAMES = 500
+MAX_STEPS = 50              # of one hole
+
+
+@dataclass
+class Frame:
+    origin: tuple
+    axis: tuple
+
+
+@dataclass
+class Hole:
+    """``steps`` ``(t0, r0, t1, r1)`` along ``axis`` from ``origin``."""
+    origin: tuple
+    axis: tuple
+    steps: list
+    blind: bool
+
+    @property
+    def axial(self) -> bool:
+        return math.hypot(*self.axis[:2]) < 1e-6
+
+    @property
+    def diameter(self) -> float:
+        """That of the drill: the smallest cylinder of the hole."""
+        straight = [2 * r0 for _t0, r0, _t1, r1 in self.steps
+                    if abs(r0 - r1) < SMALLEST]
+        return min(straight) if straight else 2 * max(
+            max(r0, r1) for _t0, r0, _t1, r1 in self.steps)
+
+
+@dataclass
+class Group:
+    """Equal holes: along the axis on a circle of ``radius``, or across it
+    through the point ``z`` of the axis, leaning by ``slope``."""
+    axial: bool
+    place: float                # radius or z
+    slope: float
+    diameter: float
+    steps: list
+    blind: bool
+    holes: list                 # numbers, by angle
+    angles: list
+    even: bool = False
+
+    def like(self, other) -> bool:
+        """Bored alike, only elsewhere? The two of a mirrored pair are."""
+        return (self.axial == other.axial
+                and abs(self.diameter - other.diameter) < EQUAL
+                and abs(abs(self.slope) - abs(other.slope)) < 0.01)
+
+
+# --------------------------------------------------------- reading the data
+
+
+def wrong(message: str) -> PartError:
+    return PartError(message, "D24")
+
+
+def _number(x, what: str) -> float:
+    if isinstance(x, bool) or not isinstance(x, (int, float)) \
+            or not abs(x) <= MAX_SIZE:
+        raise wrong(f"{what}: {str(x)[:40]!r} is no number up to "
+                    f"{MAX_SIZE:g}")
+    return float(x)
+
+
+def numbers(x, what: str, *lengths: int) -> tuple:
+    if not isinstance(x, (list, tuple)) or len(x) not in lengths:
+        raise wrong(f"{what}: expected are "
+                    + " or ".join(map(str, lengths)) + " numbers")
+    return tuple(_number(y, what) for y in x)
+
+
+def _record(x, what: str, needed: set, possible: set = frozenset()) -> dict:
+    if not isinstance(x, dict) or not needed <= set(x) <= needed | possible:
+        raise wrong(f"{what} has " + ", ".join(sorted(needed))
+                    + "".join(f", perhaps {n}" for n in sorted(possible)))
+    return x
+
+
+def _limited(x, kind, what: str, most: int):
+    if not isinstance(x, kind):
+        raise wrong(f"{what} is no {'object' if kind is dict else 'list'}")
+    if len(x) > most:
+        raise PartError(f"more than {most} {what}", "D22")
+    return x
+
+
+def _direction(x, what: str) -> tuple:
+    v = numbers(x, what, 3)
+    length = math.hypot(*v)
+    if length < 1e-9:
+        raise wrong(f"{what} has no direction")
+    return tuple(c / length + 0.0 for c in v)
+
+
+def _frame(name: str, x) -> Frame:
+    what = f'the frame "{name}"'
+    _record(x, what, {"origin", "axis"})
+    return Frame(numbers(x["origin"], f"origin of {what}", 3),
+                 _direction(x["axis"], f"axis of {what}"))
+
+
+def _outline(profile) -> list:
+    """The corners counterclockwise, each once."""
+    if isinstance(profile, tuple):
+        profile = list(profile)
+    corners = [numbers(p, "a corner of the profile", 2, 3) for p in
+               _limited(profile, list, "corners of the profile", MAX_CORNERS)]
+    if any(r < 0 for r, *_ in corners):
+        raise wrong("the profile is a half section: no r is below 0")
+    # a bulge of next to nothing is a straight piece
+    p = [(c[0], c[1], c[2] if len(c) > 2 and abs(c[2]) > 1e-9 else 0.0)
+         for c in corners]
+    p = [q for i, q in enumerate(p) if math.dist(q[:2], p[i - 1][:2]) > 1e-9]
+    area = sum(p[i - 1][0] * q[1] - q[0] * p[i - 1][1]
+               for i, q in enumerate(p))
+    if len(p) < 2 or not any(q[2] for q in p) and (
+            len(p) < 3 or abs(area) < 1e-6):
+        raise wrong("the profile encloses nothing")
+    if area < 0:
+        p = [(*p[i][:2], -p[i - 1][2]) for i in range(len(p) - 1, -1, -1)]
+    return p
+
+
+def _hole(i: int, x) -> Hole:
+    what = f"hole {i}"
+    _record(x, what, {"origin", "axis", "steps"}, {"blind"})
+    origin = numbers(x["origin"], f"origin of {what}", 3)
+    axis = _direction(x["axis"], f"axis of {what}")
+    blind = x.get("blind", False)
+    if not isinstance(blind, bool):
+        raise wrong(f"blind of {what} is true or false")
+    steps = []
+    for s in _limited(x["steps"], list, f"steps of {what}", MAX_STEPS):
+        t0, r0, t1, r1 = numbers(s, f"a step of {what}", 4)
+        if min(r0, r1) < 0 or max(r0, r1) <= 0:
+            raise wrong(f"a step of {what} has no radius")
+        steps.append((t0, r0, t1, r1) if t0 <= t1 else (t1, r1, t0, r0))
+    if not steps:
+        raise wrong(f"{what} has no steps")
+    across = math.hypot(*axis[:2])
+    if across < 1e-6:                   # along: from z = 0 towards +z
+        up = 1.0 if axis[2] > 0 else -1.0
+        shift, flip = up * -origin[2], up < 0
+        origin, axis = (*origin[:2], 0.0), (0.0, 0.0, 1.0)
+    else:                               # across: from the axis outwards
+        shift = -(origin[0] * axis[0] + origin[1] * axis[1]) / across ** 2
+        origin = tuple(o + shift * a for o, a in zip(origin, axis))
+        if math.hypot(*origin[:2]) > EQUAL:
+            raise wrong(f"{what} runs past the axis of the part: that is not "
+                        "covered")
+        origin = (0.0, 0.0, origin[2])
+        flip = (min(s[0] for s in steps) + max(s[2] for s in steps)) / 2 \
+            < shift - 1e-9
+        if flip:
+            axis = tuple(0.0 - a for a in axis)
+    steps = [(shift - t1, r1, shift - t0, r0) if flip
+             else (t0 - shift, r0, t1 - shift, r1) for t0, r0, t1, r1 in steps]
+    return Hole(origin, axis, sorted(steps), blind)
+
+
+def _thread(i: int, x) -> tuple:
+    if not isinstance(x, dict) or not {"crest", "root"} <= set(x):
+        raise wrong(f"thread {i} has crest and root")
+    return tuple(_number(x[k], f"{k} of thread {i}")
+                 for k in ("crest", "root"))
+
+
+# ---------------------------------------------------------------- the shape
+
+
+class Shape:
+    """What the part gives beside its values. ``profile`` may be ``None``:
+    then only its named points are known, and what needs more says so."""
+
+    def __init__(self, frames=None, profile=None, holes=None, threads=None):
+        self.has_frames = frames is not None
+        self.frames = {n: _frame(n, x) for n, x in _limited(
+            {} if frames is None else frames, dict, "frames",
+            MAX_FRAMES).items()}
+        self.corners = [] if profile is None else _outline(profile)
+        self.known = profile is not None
+        if not self.known and holes:
+            raise wrong("holes need the profile they are bored into")
+        self.holes = [_hole(i, x) for i, x in enumerate(
+            _limited(holes or [], list, "holes", MAX_HOLES), 1)]
+        self.threads = [_thread(i, x) for i, x in enumerate(
+            _limited(threads or [], list, "threads", MAX_FRAMES), 1)]
+        c = self.corners
+        self.edges = [(p[:2], q[:2], p[2]) for p, q in zip(c, c[1:] + c[:1])]
+        # (r, z0, z1), the surfaces turned about the axis
+        self.cylinders = [
+            (p[0], min(p[1], q[1]), max(p[1], q[1])) for p, q, b in self.edges
+            if not b and p[0] > SMALLEST and abs(p[0] - q[0]) < SMALLEST]
+        # (z, r0, r1)
+        self.planes = [
+            (p[1], min(p[0], q[0]), max(p[0], q[0])) for p, q, b in self.edges
+            if not b and abs(p[1] - q[1]) < SMALLEST]
+        self.groups = self._groups()
+        self._at = {n: self.hole_at(f.origin, f.axis)
+                    for n, f in self.frames.items()}
+
+    @property
+    def ends(self) -> tuple:
+        zs = [z for _r, z, _b in self.corners]
+        return min(zs), max(zs)
+
+    # ------------------------------------------------------------- holes
+
+    def _groups(self) -> list:
+        out = []
+        for i, h in enumerate(self.holes):
+            steps = [[round(c, 3) for c in s] for s in h.steps]
+            place, slope, (x, y) = (
+                (math.hypot(*h.origin[:2]), 0.0, h.origin[:2]) if h.axial else
+                (h.origin[2], math.degrees(math.asin(h.axis[2])), h.axis[:2]))
+            angle = round(math.degrees(math.atan2(y, x)) % 360, 4) % 360
+            g = next((g for g in out if g.axial == h.axial
+                      and g.blind == h.blind and len(g.steps) == len(steps)
+                      and abs(g.place - place) < EQUAL
+                      and abs(g.slope - slope) < 0.01
+                      and all(abs(a - b) < 0.01 for s, t in zip(
+                          g.steps, steps) for a, b in zip(s, t))), None)
+            if g is None:
+                g = Group(h.axial, round(place, 3), round(slope, 3),
+                          h.diameter, steps, h.blind, [], [])
+                out.append(g)
+            g.holes.append(i)
+            g.angles.append(angle)
+        for g in out:
+            order = sorted(zip(g.angles, g.holes))
+            g.angles, g.holes = map(list, zip(*order))
+            n = len(order)
+            g.even = n > 1 and all(
+                abs((b - a) % 360 - 360 / n) < 0.01 for a, b in zip(
+                    g.angles, g.angles[1:] + g.angles[:1]))
+        return out
+
+    def group(self, i: int) -> Group:
+        return next(g for g in self.groups if i in g.holes)
+
+    def hole_at(self, origin, axis) -> int | None:
+        """The hole on whose axis ``origin`` lies, along ``axis``; of two
+        opposite each other the nearer one."""
+        found = []
+        for i, h in enumerate(self.holes):
+            d = [p - q for p, q in zip(origin, h.origin)]
+            t = sum(p * q for p, q in zip(d, h.axis))
+            if math.dist(d, [t * c for c in h.axis]) < EQUAL and abs(
+                    abs(sum(p * q for p, q in zip(axis, h.axis))) - 1) < 1e-6:
+                found.append((max(0.0, min(s[0] for s in h.steps) - t,
+                                  t - max(s[2] for s in h.steps)), i))
+        return min(found)[1] if found else None
+
+    def hole_of(self, name: str) -> int | None:
+        """The hole on whose axis the frame ``name`` stands."""
+        return self._at.get(name)
+
+    def name_of(self, i: int) -> str | None:
+        return next((n for n, j in self._at.items() if j == i), None)
+
+    def _walls(self, g: Group) -> list:
+        """The walls of holes along the axis, as the section shows them."""
+        return [((g.place + s * r0, t0), (g.place + s * r1, t1))
+                for t0, r0, t1, r1 in self.holes[g.holes[0]].steps
+                for s in (1, -1) if t0 != t1 or r0 != r1]
+
+    def mouth(self, i: int) -> tuple:
+        """``(r, z)`` where the axis of a hole across the part meets its
+        outside."""
+        h = self.holes[i]
+        across, along = math.hypot(*h.axis[:2]), h.axis[2]
+        t, z = max(s[2] for s in h.steps), h.origin[2]
+        far = (t * 1.5 * across, z + t * 1.5 * along)
+        found = [p for e in self.edges for p in crossings((0.0, z), far, e)]
+        return max(found) if found else (t * across, z + t * along)
+
+    # ------------------------------------------------ where a name stands
+
+    def locate(self, name: str) -> tuple:
+        """``((r, z), hole or None)`` of a frame."""
+        f = self.frames.get(name)
+        if f is None:
+            raise TextError(f'no point "{name}"' + (
+                f' and no frame "{name}"' if self.has_frames else ""), "D02")
+        self.need(f'where the frame "{name}" stands')
+        x, y, z = f.origin
+        r = math.hypot(x, y)
+        if r < SMALLEST:
+            here = [p for p in self.planes if abs(p[0] - z) < EQUAL]
+            if not here or math.hypot(*f.axis[:2]) > 1e-6:
+                raise TextError(f'"{name}" stands on no plane face and no '
+                                "hole of the shape", "D02")
+            return (max(p[2] for p in here), z), None
+        i = self.hole_of(name)
+        if i is None:
+            raise TextError(f'the shape has no hole at "{name}"', "D02")
+        return (r, z), i
+
+    def direction(self, name: str) -> float:
+        """The angle of a frame around the axis, seen from +z,
+        counterclockwise."""
+        f = self.frames.get(name)
+        if f is None:
+            if not self.has_frames:
+                raise missing("frames", f'the direction "{name}"')
+            raise TextError(f'no frame "{name}"', "D02")
+        for v in (f.origin, f.axis):
+            if math.hypot(*v[:2]) > 1e-6:
+                return math.degrees(math.atan2(v[1], v[0])) % 360
+        raise TextError(f'"{name}" stands on the axis and points along it: it '
+                        "has no angle around it", "D07")
+
+    def need(self, what: str) -> None:
+        if not self.known:
+            raise missing("profile", what)
+
+    def check_on(self, name: str, p, axis: str = "") -> None:
+        """A measured point lies on the shape, or on its thread, which the
+        profile does not show: else drawing and shape would drift apart. A
+        length (``axis`` "z") may also end beyond a chamfered corner, a
+        diameter ("r") at it: then only that coordinate counts."""
+        if not self.known:
+            return
+        work(len(self.edges))
+        if any(distance(p, *e) < EQUAL for e in self.edges):
+            return
+        if axis:
+            i = "rz".index(axis)
+            if any(abs(c[i] - p[i]) < EQUAL for c in self.corners):
+                return
+        if any(abs(2 * p[0] - d) < 0.05 for t in self.threads for d in t):
+            return
+        if not axis and any(distance(p, *w, 0.0) < 0.001
+                            for g in self.groups if g.axial
+                            for w in self._walls(g)):
+            return
+        raise TextError(f'"{name}" [{p[0]:g}, {p[1]:g}] does not lie on the '
+                        "shape", "D10")
+
+    def face(self, q, cylinder: bool) -> tuple:
+        """The cylinder ``(r, z0, z1, inside)`` or plane face ``(z, r0, r1)``
+        on which a point lies; at a corner the sort wanted decides. Pieces
+        that adjoin are one face."""
+        sort, fixed = ("cylinder", 0) if cylinder else ("plane", 1)
+        e, n = self.edges, len(self.edges)
+        work(n)
+        here = [i for i, (a, c, b) in enumerate(e)
+                if not b and distance(q, a, c, b) < 1e-6]
+        found = [i for i in here if _sort(e[i]) == sort
+                 and (not cylinder or q[0] > SMALLEST)]
+        if not found:
+            raise TextError(f"[{q[0]:g}, {q[1]:g}] lies on no {sort}"
+                            f"{'' if cylinder else ' face'} of the shape",
+                            "D10")
+
+        def same(k):
+            a, _c, _b = e[k % n]
+            return _sort(e[k % n]) == sort and abs(
+                a[fixed] - e[found[0]][0][fixed]) < 1e-6
+
+        first = last = found[0]
+        while same(first - 1) and last - first < n:
+            first -= 1
+        while same(last + 1) and last - first < n:
+            last += 1
+        other = [c[1 - fixed] for k in range(first, last + 1)
+                 for c in e[k % n][:2]]
+        out = (q[fixed], min(other), max(other))
+        if not cylinder:
+            return out
+        a, c, _b = e[found[0]]          # counterclockwise: outside runs up
+        return (*out, c[1] < a[1])
+
+    # ---------------------------------------------------------- chamfers
+
+    def chamfers(self) -> list:
+        """The bevelled edges, a cone between a cylinder and a plane face,
+        small against the part: ``[(p, q, length, angle), …]``."""
+        e = self.edges
+        z0, z1 = self.ends
+        size = max(max(c[0] for c in self.corners), z1 - z0)
+        out = []
+        for i, (p, q, b) in enumerate(e):
+            dr, dz = abs(p[0] - q[0]), abs(p[1] - q[1])
+            if b or min(dr, dz) < SMALLEST or max(dr, dz) > max(
+                    3.0, 0.03 * size):
+                continue
+            if {_sort(e[i - 1]), _sort(e[(i + 1) % len(e)])} == {
+                    "cylinder", "plane"}:
+                out.append((p, q, dz, math.degrees(math.atan2(dr, dz))))
+        return out
+
+
+def missing(data: str, what: str) -> TextError:
+    return TextError(f'{what} needs "{data}" of the part, which was not given',
+                     "D21")
+
+
+# ----------------------------------------------------------------- geometry
+
+
+def _sort(edge) -> str:
+    p, q, b = edge
+    return ("arc" if b else "cylinder" if abs(p[0] - q[0]) < SMALLEST
+            else "plane" if abs(p[1] - q[1]) < SMALLEST else "cone")
+
+
+def centre(a, c, bulge) -> tuple:
+    """``(centre, radius)`` of an arc."""
+    s = math.dist(a, c)
+    r = s * (1 + bulge * bulge) / (4 * abs(bulge))
+    h = s * (1 - bulge * bulge) / (4 * bulge)
+    dx, dy = (c[0] - a[0]) / s, (c[1] - a[1]) / s
+    return ((a[0] + c[0]) / 2 - h * dy, (a[1] + c[1]) / 2 + h * dx), r
+
+
+def distance(p, a, c, bulge) -> float:
+    """From a point to the piece ``a`` → ``c`` of the outline."""
+    dx, dy = c[0] - a[0], c[1] - a[1]
+    if not bulge:
+        t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+        t = min(max(t, 0.0), 1.0)
+        return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+    m, r = centre(a, c, bulge)
+    w = [math.atan2(q[1] - m[1], q[0] - m[0]) for q in (a, p, c)]
+    if bulge < 0:
+        w = w[::-1]
+    if (w[1] - w[0]) % math.tau <= (w[2] - w[0]) % math.tau + 1e-9:
+        return abs(math.dist(p, m) - r)
+    return min(math.dist(p, a), math.dist(p, c))
+
+
+def crossings(a, c, edge) -> list:
+    """Where the line from ``a`` to ``c`` meets a piece of the outline."""
+    p, q, b = edge
+    if b:
+        (mr, mz), radius = centre(p, q, b)
+        dr, dz = c[0] - a[0], c[1] - a[1]
+        fr, fz = a[0] - mr, a[1] - mz
+        aa, bb = dr * dr + dz * dz, 2 * (fr * dr + fz * dz)
+        d = bb * bb - 4 * aa * (fr * fr + fz * fz - radius * radius)
+        if d < 0:
+            return []
+        out = [(a[0] + t * dr, a[1] + t * dz) for s in (-1, 1)
+               for t in [(-bb + s * math.sqrt(d)) / (2 * aa)] if 0 <= t <= 1]
+        return [s for s in out if distance(s, p, q, b) < 1e-6]
+    ux, uy, vx, vy = c[0] - a[0], c[1] - a[1], q[0] - p[0], q[1] - p[1]
+    n = ux * vy - uy * vx
+    if abs(n) < 1e-12:
+        return []
+    t = ((p[0] - a[0]) * vy - (p[1] - a[1]) * vx) / n
+    s = ((p[0] - a[0]) * uy - (p[1] - a[1]) * ux) / n
+    return ([(a[0] + t * ux, a[1] + t * uy)]
+            if -1e-9 <= t <= 1 + 1e-9 and -1e-9 <= s <= 1 + 1e-9 else [])

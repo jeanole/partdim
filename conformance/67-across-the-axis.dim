@@ -1,0 +1,12 @@
+// expect: ok
+// rule: left or right measures across the axis; a hole along the axis has no height
+// part: flange.json
+// shows: wall | across | 25 | 25.0
+// shows: edge | across | 12.5 | 12.5
+// open: diameter 30, diameter 80, z 40, hole 9, around 60, hole 6, position 12, around 30
+partdim 0.2
+
+point R = [da/2, l]
+point D = [d/2, l]
+dim wall: D to R right
+dim edge: bolt_1 to R

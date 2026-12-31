@@ -1,0 +1,15 @@
+// expect: ok
+// rule: every size determined without a dimension in the text
+// part: flange.json
+// adds: auto.d1 | diameter | 80 | ⌀80.0
+// adds: auto.d2 | diameter | 30 | ⌀30.0
+// adds: auto.l1 | length | 40 | 40.0
+// adds: auto.hole1 | hole | 9 | 6x ⌀9.0
+// adds: auto.circle1 | pitch_circle | 55 | ⌀55.0
+// adds: auto.pitch1 | around | 60 | 60.0°
+// adds: auto.hole2 | hole | 6 | 2x ⌀6.0
+// adds: auto.position1 | length | 12 | 12.0
+// adds: auto.angle1 | around | 30 | 30.0°
+partdim 0.2
+
+extra auto

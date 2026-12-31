@@ -1,0 +1,6 @@
+// expect: error D07
+// rule: both holes stand at the same height
+// part: cross-holes.json
+partdim 0.2
+
+dim h: side to top

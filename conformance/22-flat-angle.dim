@@ -1,6 +1,5 @@
 // expect: error D07
-// status: today
-// message: misst nichts
+// rule: an angle has two legs
 // part: ring.part
 partdim 0.1
 
