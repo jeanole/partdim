@@ -1,0 +1,15 @@
+// expect: ok
+// rule: below 1 two digits that count; beside a tolerance as many as it needs; else a warning says what is rounded
+// part: fine.json
+// shows: l | length | 15.875 | 15.9
+// shows: b | length | 0.025 | 0.025
+// shows: c | length | 0.163 | 0.16
+// shows: da | diameter | 200.004 | ⌀200.004 ±0.005
+// shows: d | diameter | 15.875 | ⌀15.875 H7
+// warnings: 2
+partdim 0.2
+dim l: A to B
+dim b: A to C
+dim c: A to E
+dim da: dia A
+dim d: dia I

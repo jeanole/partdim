@@ -50,7 +50,15 @@ def shape(part, overrides: dict | None = None) -> dict:
     exe = program()
     if not exe:
         raise NoShape("PartUp is not installed (pip install partup)")
-    return turned(_run(exe, part, overrides))
+    return _form(_run(exe, part, overrides))
+
+
+def _form(data: dict) -> dict:
+    """The whole of the part, or what of it turns about the z axis."""
+    try:
+        return turned(data)
+    except NoShape:
+        return turned(data, partial=True)
 
 
 def places(part, tolerances: dict, overrides: dict | None = None) -> tuple:
@@ -108,7 +116,7 @@ def names(part, shape: dict, wanted, threads: dict,
             h["origin"], h["axis"], *h["steps"])])
 
     def lost(name):
-        rest = [key(h) for h in turned(_run(
+        rest = [key(h) for h in _form(_run(
             exe, part, overrides, leave_out=name))["holes"]]
         mine = [h for h in holes if key(h) not in rest]
         if len(mine) + len(rest) != len(holes):
@@ -245,23 +253,32 @@ def _ask(exe: str, what: list, overrides: dict) -> dict:
 # ------------------------------------------------- from faces to the section
 
 
-def turned(data: dict) -> dict:
+def turned(data: dict, partial: bool = False) -> dict:
     """The half section and the holes along or across the axis, from the faces
-    ``partup inspect --json`` lists."""
+    ``partup inspect --json`` lists. A part with other faces too (a flat, a
+    handle, a hole that runs past the axis) is refused, or ``partial`` gives
+    what turns, and with it ``unread``, how many faces that leaves out."""
     try:
-        return _turned(data)
+        return _turned(data, partial)
     except (KeyError, IndexError, TypeError, ValueError) as e:
         raise NoShape("this version of PartUp describes faces differently "
                       f"({type(e).__name__}: {e})") from None
 
 
-def _turned(data: dict) -> dict:
+def _turned(data: dict, partial: bool) -> dict:
     counts = data["counts"]
     if data["solids"] != 1:
         raise NoShape("the part is not one solid")
-    if counts["other"] or counts["spheres"]:
-        raise NoShape("the part has a face that is no plane, cylinder, cone "
-                      "or torus")
+    unread = 0
+
+    def beyond(reason, faces=1):
+        nonlocal unread
+        if not partial:
+            raise NoShape(reason)
+        unread += faces
+    if other := counts["other"] + counts["spheres"]:
+        beyond("the part has a face that is no plane, cylinder, cone "
+               "or torus", other)
     pieces, bored, crossing = set(), {}, {}
     for sort in ("cylinders", "cones", "tori"):
         if len(data[sort]) != counts[sort]:
@@ -270,24 +287,36 @@ def _turned(data: dict) -> dict:
             x, y, _z = f["origin_mm" if sort == "cones" else "center_mm"]
             if abs(f["axis"][2]) < 1 - 1e-9:
                 if f["sense"] != "concave" or sort == "tori":
-                    raise NoShape("the part has a round face that does not "
-                                  "run along the z axis and is no hole")
-                _across(sort, f, crossing)
+                    beyond("the part has a round face that does not "
+                           "run along the z axis and is no hole")
+                    continue
+                try:
+                    _across(sort, f, crossing)
+                except NoShape as e:
+                    beyond(str(e))
                 continue
             piece = _piece(sort, f)
-            if math.hypot(x, y) < SAME:
+            if partial and not _round(sort, f, piece):
+                unread += 1
+            elif math.hypot(x, y) < SAME:
                 pieces.add(piece)
             elif f["sense"] == "concave" and sort != "tori":
                 bored.setdefault((round(x, 4), round(y, 4)), []).append(
                     ((x, y), piece))
             else:
-                raise NoShape("the part has a round face beside the z axis "
-                              "that is no hole")
+                beyond("the part has a round face beside the z axis "
+                       "that is no hole")
     flat = [p for p in data["planes"] if abs(p["normal"][2]) < 1 - 1e-9]
-    across = _across_holes(crossing, flat)
+    across, sides = _across_holes(crossing, flat)
+    if sides:
+        beyond("the part has a flat face that is not square to the z axis",
+               sides)
     profile = _outline(pieces, [p["offset_mm"] for p in data["planes"]
                                 if abs(p["normal"][2]) >= 1 - 1e-9])
     holes = [h for at in bored.values() for h in _holes(at, profile, across)]
+    if unread:                          # nothing to hold the volume against
+        return {"profile": [list(p) for p in profile],
+                "holes": [*holes, *across], "unread": unread}
     volume = abs(_volume(profile)) - sum(
         math.pi * (z1 - z0) * (a * a + a * b + b * b) / 3
         for h in holes for z0, a, z1, b in h["steps"])
@@ -308,6 +337,14 @@ def _turned(data: dict) -> dict:
 
 
 # ----------------------------------------------------- holes across the axis
+
+
+def _round(sort: str, f: dict, piece: tuple) -> bool:
+    """Does the face run around its axis, or at least most of the way? The
+    rounded corner of a pocket does not."""
+    (r0, z0), (r1, z1), _m = piece
+    whole = math.pi * (r0 + r1) * math.dist((r0, z0), (r1, z1))
+    return sort == "tori" or f["area_mm2"] > 0.6 * whole
 
 
 def _dot(a, b) -> float:
@@ -335,9 +372,9 @@ def _across(sort: str, f: dict, found: dict) -> None:
     found.setdefault(key, (way, p[2], []))[2].append((t0, r0, t1, r1))
 
 
-def _across_holes(found: dict, flat: list) -> list:
+def _across_holes(found: dict, flat: list) -> tuple:
     """The holes on each axis, one on either side of the z axis unless they
-    are joined; every flat face has to be the end of a step."""
+    are joined; and how many flat faces are not the end of a step."""
     out, ends = [], set()
     for way, z, steps in found.values():
         runs = []
@@ -373,10 +410,7 @@ def _across_holes(found: dict, flat: list) -> list:
                 "blind": any(abs(t - e) < 1e-4 for t in mine.values()
                              for e in (low, high))
                 or min(run[0][1], run[-1][3]) < SAME})
-    if len(ends) < len(flat):
-        raise NoShape("the part has a flat face that is not square to the z "
-                      "axis")
-    return out
+    return out, len(flat) - len(ends)
 
 
 GAUSS = [(0.0337652429, 0.0856622462), (0.1693953068, 0.1803807865),

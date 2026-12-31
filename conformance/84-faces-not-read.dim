@@ -1,0 +1,11 @@
+// expect: ok
+// rule: what turns is dimensioned; that faces are missing, and which point may lie on one, is a warning
+// part: with-a-flat.json
+// shows: l | length | 20 | 20.0
+// shows: flat | across | 18 | 18.0
+// open: diameter 40
+// warnings: 2
+partdim 0.2
+point O = [0, 20]
+dim l
+dim flat: O to F right

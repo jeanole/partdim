@@ -65,6 +65,7 @@ argument of `partdim.read`. All may be left out.
 | `holes` | a list of `{"origin": …, "axis": …, "steps": [[t0, r0, t1, r1], …], "blind": false, "thread": "M8"}`; the last two may be left out |
 | `threads` | a list of objects with `crest` and `root`, both diameters |
 | `tolerances` | name → see [section 7](#7-tolerances) |
+| `unread` | how many faces of the part `profile` and `holes` do not show: flats, handles, engraving; 0 if left out |
 
 - **Coordinates.** The part turns about z. `r` is √(x² + y²). An angle around the axis
   counts from +x (right) counterclockwise, seen from +z; +y is up.
@@ -88,6 +89,10 @@ argument of `partdim.read`. All may be left out.
 With values and points alone, every measure taken from points works. A statement that needs
 more is an error that names the missing key (D21). What only the shape can check (D10, D09)
 is skipped, with one warning.
+
+With a shape that leaves faces out (`unread` above 0) all of it is dimensioned as far as it goes,
+with one warning. A point that lies on nothing the shape shows may lie on one of the other faces:
+that is a warning too and not D10.
 
 ### 2.2 Values from a Partdown part
 
@@ -118,7 +123,9 @@ If PartUp is installed, the command has it build a `.part` file for a text of ve
 cylinders, cones and tori: around z they are the section, beside z, hollow and along z, the holes. A
 hollow cylinder or cone whose axis meets z is a hole across or slanted, a plane square to it its
 bottom or a shoulder. The section less the holes has to have the volume of the solid; what holes
-across the axis take is summed up numerically and may differ by 0.2 %. Otherwise there is no shape (2.1), and a
+across the axis take is summed up numerically and may differ by 0.2 %. Where the part has other faces too, they are
+counted as `unread` and what turns about z is taken without that comparison; a round face that runs less than
+60 % of the way around is one of them. If the faces around z do not join to a section, there is no shape (2.1), and a
 warning gives the reason; so does the message of a statement that needs one. `size(…, plus:, minus:)`
 is kept from PartUp, which builds no part that has it; no tolerance changes the solid. `threads` are not given.
 
@@ -131,7 +138,9 @@ on the axis is a diameter, not such a hole. A `point` of the same name goes firs
 
 ## 3. Grammar
 
-The first line is the header. After it stands one statement per line. A line continues while
+The first line is the header. It names the language, as `partdown 3` does in a part, and not the
+release of the program: a text that uses something newer is refused at that line, and the command
+then says which release it is. After it stands one statement per line. A line continues while
 a bracket is open or if it ends in `=` or `,`. `//` outside a string starts a comment.
 
 ```ebnf
@@ -216,11 +225,14 @@ and values it names need not exist.
 diameters: a hole, a turned surface, a pitch circle or the end of a cone. The value is looked
 up on the shape; if it is not there, that is an error (D15). A length found twice, such as the
 depth of a recess on both sides, is shown twice, the second as `c.2`. Equal holes are shown
-once, with their count. `dim dia` prints the diameter alone.
+once, with their count; holes that differ in depth, sinks, thread or lean are not equal and stand
+apart, as `d`, `d.2`. A bore on the axis that is like them counts as one. `dim dia` prints the
+diameter alone.
 
 **`dim hole f`** gives everything about the hole at frame `f`: `f.d`, its diameter with the
 count of equal holes; `f.circle`, its pitch circle, or `f.position`, where its axis leaves the
-shape, from the nearer end face; `f.pitch`, the angle to the next one, if three or more are
+shape, from the nearer end face; `f.lean`, for a slanted hole its angle against the plane square
+to the axis; `f.pitch`, the angle to the next one, if three or more are
 evenly spaced.
 
 `f.d` says all of the hole beside its diameter: `4x ⌀6.0x15.0 / ⌀11.0x6.0` is a blind hole 15 deep with
@@ -232,7 +244,8 @@ is, no data says. A through hole has no depth.
 **`dim n: A to B`** is the distance along the axis. With `left` or `right` it is the distance
 across the axis, |r(A) − r(B)|, also without a side if one of them is a hole along the axis.
 
-**`dim n: dia A`** is 2·r(A), or the diameter of the hole at frame A with its count.
+**`dim n: dia A`** is 2·r(A), or the diameter of the hole at frame A with the count
+of all that are equal, on whatever circle.
 
 **`dim n: angle P from Q to R`** is the angle at P, at most 180°.
 
@@ -289,15 +302,15 @@ both. The same name may stand once on each. `point` and `flow` take no sheet.
    of room (D16).
 2. `extra auto` adds what is still open. An added dimension never repeats a named one and never
    closes a chain. Added ones are named `auto.d1`, `auto.l1`, `auto.chamfer1`, `auto.r1`,
-   `auto.hole1`, `auto.circle1`, `auto.position1`, `auto.pitch1`, `auto.angle1`.
+   `auto.hole1`, `auto.circle1`, `auto.position1`, `auto.lean1`, `auto.pitch1`, `auto.angle1`.
 3. Sizes nothing determines are listed as `open`, not printed on the sheet. That is a hint, not a
-   check that the drawing is complete: how far a slanted hole leans is not in it. Where a dimension
+   check that the drawing is complete: how long a thread is, is not in it. Where a dimension
    gives a hole only its diameter, its depth and sinks are listed as `hole_depth` and `sink` and not added.
 4. The same text and data always give the same dimensions.
 
 What is added, in this order: each turned diameter once, the overall length, chamfers up to
 3 mm (or 3 % of the part), the radii of arcs, steps from the nearer end face, the ends of
-cones, then for the holes diameter with depth, sinks and thread (holes that differ in them are not equal), pitch circle or position, pitch, and the angles between
+cones, then for the holes diameter with depth, sinks and thread (holes that differ in them are not equal), pitch circle or position, lean, pitch, and the angles between
 single ones, the largest gap left out.
 
 **How it is decided.** Unknown are the positions z and radii r of the profile's corners and the
@@ -335,21 +348,24 @@ Two sizes that are equal by coincidence for one set of values look like one. Loo
 |---|---|
 | `length`, `across` | `points`, the two ends by z or by r; `holes`, the index of the hole each stands for, or `null` |
 | `diameter` | `points`, one |
-| `angle` | `points`: the corner and its two legs |
+| `angle` | `points`: the corner and its two legs; `hole` where it is the lean of one |
 | `around` | `from`, the direction it starts at, counterclockwise; `chain`, the name of its chain |
 | `hole` | `hole`, the index of one of them; `count`; from `dim hole` and `extra auto`, where the hole has it, `thread`, `depth` and `sinks`, a list of `{"diameter", "depth"}` or `{"diameter", "angle"}` from the mouth inwards |
 | `pitch_circle` | `hole` |
 | `chamfer` | `points`, `angle`, `count` |
 | `radius` | `points`, `bulge`; only added |
 
-One decimal is printed, two where a size is fixed to the hundredth (1.25). A computed size is
-rounded to one. Other tools refer to a dimension by its name, so a name is a contract.
+One decimal is printed, two where a size is fixed to the hundredth (1.25), below 1 two digits
+that count (0.16, 0.025). Beside a tolerance as many stand there as its deviations have, beside a
+fit up to three, without zeros at the end. Any other size is rounded to one. Where that prints a
+number more than 0.01 off the value the dimension is named like, a warning says so;
+`"{l:g}"` prints the value whole. Other tools refer to a dimension by its name, so a name is a contract.
 
 ### 6.1 For a host application
 
 What stands here is kept from version to version; other names in the modules are not.
 
-- **`partdim.read(text, values, points, tolerances, frames=, profile=, holes=, threads=)`**
+- **`partdim.read(text, values, points, tolerances, frames=, profile=, holes=, threads=, unread=)`**
   gives a `Drawing` with the keys above as attributes, and beside them `shape`, `points` (name →
   `(r, z)`), `at_shape`, the finishes and the notes with a place in the order of the text, and
   `work`, how much of the 600 000 units of D22 the text has taken: a host that
@@ -358,19 +374,19 @@ What stands here is kept from version to version; other names in the modules are
   every message names the right one.
 - **Tables of a host.** A list of rows with an attribute `columns` stays a table when it is
   empty; `partdim.Table(rows, columns)` is one.
-- **`partdim.Shape(frames, profile, holes, threads)`**, also `Drawing.shape`, answers what a
+- **`partdim.Shape(frames, profile, holes, threads, unread)`**, also `Drawing.shape`, answers what a
   drawing asks. `corners` are `(r, z, bulge)` counterclockwise, `edges` `(from, to, bulge)`,
   `cylinders` `(r, z0, z1, inside)`, `planes` `(z, r0, r1)`, `ends` the lowest and highest z.
   `frames` are `Frame`s by name, `holes` are `Hole`s with `origin`, `axis`, `steps`, `blind`, `axial`, `diameter`; they are moved
   so that t counts from z = 0 or from the axis of the part outwards. `groups` are `Group`s of
   equal holes with `axial`, `place` (radius or z), `slope`, `diameter`, `steps`, `blind`, `holes`
-  (their indices by angle), `angles`, `even` and `like(other)`. `group(i)`, `hole_at(origin,
+  (their indices by angle), `angles`, `even`, `bore()` and `like(other)`: `bore` tells `thread`, `depth` and `sinks` as in the table above. `alike(group)` is how many holes are like it, `centre_bore(group)` the steps of such a bore on the axis. `group(i)`, `hole_at(origin,
   axis)`, `hole_of(frame)`, `name_of(i)`, `mouth(i)`, `locate(frame)`, `direction(frame)`,
   `face(point, cylinder)` and `chamfers()` look something up.
 - **`partdim.lookup(shape, value, diameter=False)`** gives the dimensions `dim NAME` or
   `dim dia NAME` would enter for a value, without a name; empty where the shape lacks the size.
 - **`partdim.centre(from, to, bulge)`** is the centre and radius of an arc, **`on_sheet(entries,
-  sheet)`** what stands on a sheet, **`decimals(value)`** how many are printed. `SHEETS`,
+  sheet)`** what stands on a sheet, **`decimals(value, tolerance)`** how many are printed. `RELEASE` is that of the modules, `SHEETS`,
   `STATEMENTS` and `VERSIONS` are those of the language, `EQUAL` (mm) is how close two
   lengths must be to count as one, `SMALLEST` the least a dimension measures.
 - **Messages.** A refusal (`PartError`; `TextError` where the text is wrong) has `rule`, `line`,
@@ -423,7 +439,7 @@ The id stands behind every message, as in `line 8: the dimension "l" measures 29
 | D09 | Every size of the shape is determined | listed as `open` |
 | D10 | Every measured point lies on the shape | yes |
 | D11 | A string does not hide a number that contradicts it | no |
-| D12 | A size fixed to the hundredth is printed with two decimals | yes |
+| D12 | A size fixed to the hundredth is printed with two decimals, and none finer than its tolerance is cut off | yes |
 | D13 | Names are ASCII | yes, as D03 |
 | D14 | A placeholder in a string is well formed and fits its value | yes |
 | D15 | A named size exists on the shape | yes |

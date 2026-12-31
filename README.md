@@ -100,7 +100,7 @@ how they look is up to the program that draws; here that was a small script for 
 
 PartDim's checks serve that purpose: a named dimension has to fit the part. Whether the drawing is
 complete is not its job but the author's. The line `open` in the list above names sizes no dimension
-gives. It is a hint and no promise: it does not list, for example, how far a hole leans or how long a thread is.
+gives. It is a hint and no promise: it does not list, for example, how long a thread is.
 `extra auto` adds dimensions, only where the text asks for it.
 
 ## Why
@@ -197,11 +197,11 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.2.3, early: the language may still change.
+Version 0.2.4, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 63 cases; `run.py` meets
-  60 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 67 cases; `run.py` meets
+  64 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from
@@ -210,8 +210,17 @@ Version 0.2.3, early: the language may still change.
   numbers of a `.part` are read: measures from points work, looking a size up on the shape
   does not, and the message says so. In the other pictures on these pages hatching and
   visible edges were added.
-- **Not covered:** parts that are not turned, and
+- **Not covered:** parts that are not turned (of one that is turned but for a flat or a handle,
+  what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.2.4:** a slanted hole says how far it leans, in `dim hole` and `extra auto`, and `open` lists it.
+Only holes that are alike are counted together: four through and four blind ones of ⌀6 are `d` and `d.2`
+and no longer `8x`, and a bore on the axis like the holes around it is always one of them. Sizes below 1 mm and
+sizes with a tolerance are no longer rounded away (`⌀200.004 ±0.005`), and a warning names a value the
+sheet prints rounded. A part with flats, a handle or engraving gets a shape of what turns. A line this release
+cannot read is refused with the release's number, which `partdim --version` tells, too. A drawing with such holes
+or sizes prints something else than before.
 
 **New in 0.2.3:** a hole says its depth, counterbore and countersink (`6x ⌀6.0x15.0 / ⌀11.0x6.0`) and
 its thread (`4x M8`), in `dim hole` and `extra auto`, and `open` lists a depth or sink that is not

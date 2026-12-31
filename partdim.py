@@ -23,10 +23,11 @@ from partdim_shape import (EQUAL, SMALLEST, Frame, Group, Hole, Shape, centre,
 
 # what a host application builds on: SPEC.md, section 6.1
 __all__ = ["Drawing", "EQUAL", "Frame", "Group", "Hole", "MESSAGES", "Message",
-           "PartError", "SHEETS", "SMALLEST", "STATEMENTS", "Shape", "Table",
+           "PartError", "RELEASE", "SHEETS", "SMALLEST", "STATEMENTS", "Shape", "Table",
            "TextError", "VERSIONS", "centre", "decimals", "lookup", "on_sheet", "read",
            "say"]
 
+RELEASE = "0.2.4"           # of these modules, as in pyproject.toml
 VERSIONS = ("0.1", "0.2")   # of the language, named in the first line
 SHEETS = ("workshop", "customer")
 UP = {"right": 0.0, "up": 90.0, "left": 180.0, "down": 270.0}
@@ -380,14 +381,19 @@ def _enter(d, found: list, sheet, ref: bool, detail) -> None:
 def _diameter(d, name, _side, at) -> list:
     i = d.shape.hole_of(at) if at not in d.points else None
     if i is not None:
-        g = d.shape.group(i)
-        out = {"kind": "hole", "hole": i, "value": g.diameter, "count": sum(
-            len(x.holes) for x in d.shape.groups if x.like(g))}
+        out = _equal_holes(d.shape, d.shape.group(i), i)
     else:
         p, _hole = _locate(d, at)
         _check_point(d, at, p, "r")
         out = {"kind": "diameter", "points": [p], "value": 2 * p[0]}
     return [_checked(d, name, out)]
+
+
+def _equal_holes(s: Shape, g: Group, i: int) -> dict:
+    """The diameter of holes and how many are bored alike, one on the axis of
+    the part among them."""
+    return {"kind": "hole", "hole": i, "value": g.diameter,
+            "count": s.alike(g) + bool(s.centre_bore(g))}
 
 
 def _vertex(d, name, _side, at, first, second) -> list:
@@ -575,14 +581,23 @@ def lookup(shape: Shape, value: float, diameter: bool = False) -> list:
 
 
 def _diameters(s: Shape, dia: float) -> list:
-    """A turned surface, holes, their pitch circle, the end of a cone."""
+    """Holes, each sort of them for itself, and a turned surface; else their
+    pitch circle or the end of a cone."""
     turned = [c for c in s.cylinders if abs(2 * c[0] - dia) < EQUAL]
-    if holes := [g for g in s.groups if abs(g.diameter - dia) < EQUAL]:
-        return [{"kind": "hole", "hole": holes[0].holes[0], "value": dia,
-                 "count": sum(len(g.holes) for g in holes) + len(turned)}]
+    out, sorts = [], []
+    for g in s.groups:
+        if abs(g.diameter - dia) < EQUAL and not any(map(g.like, sorts)):
+            sorts.append(g)
+            out.append({**_equal_holes(s, g, g.holes[0]), "value": dia})
+            counted = s.centre_bore(g)
+            turned = [c for c in turned if not (c[3] and any(
+                abs(c[1] - z0) < EQUAL and abs(c[2] - z1) < EQUAL
+                for z0, _r0, z1, _r1 in counted))]
     if turned:
-        return [{"kind": "diameter", "value": 2 * turned[0][0],
-                 "points": [partdim_auto.near_face(s, turned)]}]
+        out.append({"kind": "diameter", "value": 2 * turned[0][0],
+                    "points": [partdim_auto.near_face(s, turned)]})
+    if out:
+        return out
     for g in s.groups:
         if g.axial and abs(2 * g.place - dia) < EQUAL:
             return [{"kind": "pitch_circle", "hole": g.holes[0],
@@ -760,11 +775,23 @@ def _same_faces(s: Shape, m: dict, t: dict) -> bool:
 # ----------------------------------------------------------- printed text
 
 
-def decimals(value: float) -> int:
+def decimals(value: float, tolerance: dict | None = None) -> int:
     """One, two only where a size is fixed so exactly (1.25); a computed one
-    stays rounded."""
-    exact = abs(value - round(value, 2)) < 1e-6
-    return 2 if exact and abs(value - round(value, 1)) > 1e-6 else 1
+    stays rounded. Below 1 mm two digits that count (0.16, 0.025), and beside
+    a ``tolerance`` as many as that needs, for a fit three."""
+    def fewest(most):
+        return next(n for n in range(1, most + 1) if n == most or abs(
+            round(value, n) - round(value, most)) < 1e-9)
+    n = 1
+    if abs(value - round(value, 2)) < 1e-6:
+        n = fewest(2)
+    if 0 < abs(value) < 1:
+        n = max(n, fewest(min(6, 1 - math.floor(math.log10(abs(value))))))
+    if tolerance:
+        n = max(n, fewest(3 if "fit" in tolerance else max(
+            next((k for k in range(1, 6) if abs(x - round(x, k)) < 1e-9), 6)
+            for x in tolerance.values())))
+    return n
 
 
 def _hole_text(m: dict, out: str) -> str:
@@ -776,7 +803,7 @@ def _hole_text(m: dict, out: str) -> str:
     if m.get("thread"):
         count = f"{m['count']}x " if m["count"] > 1 else ""
         out = count + m["thread"] + (
-            f" / ⌀{size(m['value'])}" if "depth" in m else "")
+            f" / ⌀{_number(m)}" if "depth" in m else "")
     if "depth" in m:
         out += "x" + size(m["depth"])
     for x in m.get("sinks", ()):
@@ -786,11 +813,23 @@ def _hole_text(m: dict, out: str) -> str:
     return out
 
 
+def _number(m: dict) -> str:
+    value = m.get("nominal", m["value"])
+    return f"{value:.{decimals(value, m.get('tolerance'))}f}"
+
+
+def _rounded(d: Drawing, m: dict) -> bool:
+    """Does the sheet print another number than the part has? More than the
+    0.01 that a dimension may miss its value by (D01)."""
+    own = d.values.get(_spelled(m["name"], d.values))
+    return (m["kind"] not in ("angle", "around") and own is not None
+            and (not m["text"] or "<>" in m["text"])
+            and abs(float(_number(m)) - m.get("nominal", own)) > 0.01 + 1e-9)
+
+
 def _printed(m: dict) -> str:
     """What the sheet says, without the tolerance."""
-    value = m.get("nominal", m["value"])
-    shown = f"{value:.{decimals(value)}f}" + (
-        "°" if m["kind"] in ("angle", "around") else "")
+    shown = _number(m) + ("°" if m["kind"] in ("angle", "around") else "")
     if m["text"]:
         out = m["text"].replace("%%c", "⌀").replace("%%d", "°").replace(
             "<>", shown)
@@ -816,7 +855,7 @@ def _printed(m: dict) -> str:
 def read(text: str, values: dict | None = None, points: dict | None = None,
          tolerances: dict | None = None, *, frames: dict | None = None,
          profile: list | None = None, holes: list | None = None,
-         threads: list | None = None) -> Drawing:
+         threads: list | None = None, unread: int = 0) -> Drawing:
     """A PartDim text with the numbers of the part.
 
     ``values``      name -> number, text, true/false, ``None``, row or rows
@@ -824,16 +863,21 @@ def read(text: str, values: dict | None = None, points: dict | None = None,
     ``tolerances``  name -> ``{"fit": "H7"}`` or ``{"plus": 0, "minus": 0.1}``,
                     perhaps with the place it holds for
     ``frames``, ``profile``, ``holes``, ``threads``: the shape, only read by
-    version 0.2. SPEC.md, section 2 defines them all.
+    version 0.2. ``unread`` is how many faces of the part they do not show.
+    SPEC.md, section 2 defines them all.
     """
     lines = list(statements(text))
     first = lines[0][1] if lines else ""
     version = first.removeprefix("partdim ")
     if not first.startswith("partdim ") or version not in VERSIONS:
         raise TextError(line=lines[0][0] if lines else 1, code="header")
+    for what, x in (("values", values), ("points", points),
+                    ("tolerances", tolerances)):
+        if x is not None and not isinstance(x, dict):
+            raise wrong(f'"{what}" is an object of names')
     d = Drawing(values=_values(values))
     if version == "0.2":
-        d.shape = Shape(frames, profile, holes, threads)
+        d.shape = Shape(frames, profile, holes, threads, unread)
     d.points = {n: numbers(p, f'the point "{n}"', 2)
                 for n, p in (points or {}).items()}
 
@@ -857,6 +901,9 @@ def read(text: str, values: dict | None = None, points: dict | None = None,
         if not d.shape.known and (d.dimensions or d.details
                                   or d.at_shape):
             d.warnings.append(Message("unchecked"))
+        if d.shape.known and unread:
+            d.warnings.append(Message("partial", count=unread))
+        d.warnings += [Message("unsure", name=n) for n in d.shape.unsure]
     if d.shape.known:
         d.added = {s: partdim_auto.added(d, s) for s in SHEETS}
         d.open = {s: partdim_auto.still_open(d, s) for s in SHEETS}
@@ -868,8 +915,13 @@ def read(text: str, values: dict | None = None, points: dict | None = None,
             d.warnings.append(Message("unchecked_value", name=m["name"],
                                       reason=unread[own]))
     for m in [*d.dimensions, *(m for a in d.added.values() for m in a)]:
-        m["printed"] = _printed(m)
         m.setdefault("tolerance", None)
+        m["printed"] = _printed(m)
+    d.warnings += [
+        Message("rounded", name=m["name"], printed=_number(m),
+                value=m.get("nominal", d.values[_spelled(m["name"],
+                                                         d.values)]))
+        for m in d.dimensions if _rounded(d, m)]
     d.work = spent()
     return d
 

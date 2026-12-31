@@ -16,7 +16,7 @@ import partdim_partup
 from partdim_expr import MAX_NUMBER, PartError, Values, statements
 
 KEYS = ("values", "points", "frames", "profile", "holes", "threads",
-        "tolerances")
+        "tolerances", "unread")
 RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
 OPEN = {"z": "z = {:.10g}", "hole": "hole diameter {:.10g}",
@@ -74,6 +74,8 @@ def read_part(path: pathlib.Path, overrides: dict | None = None) -> tuple:
     for key in ("profile", "holes", "threads"):
         if not isinstance(data.get(key, []), list):
             raise wrong(f'"{key}" is a list')
+    if data.get("unread") is None:
+        data.pop("unread", None)
     values = data.get("values", {})
     if unknown := sorted(set(overrides) - set(values)):
         raise PartError("unknown inputs: " + ", ".join(unknown), "D24")
@@ -140,7 +142,9 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
     try:
         out = partdim.read(text, **data)
     except PartError as e:
-        if e.rule == "D21" and reason:
+        if e.rule in ("D03", "D04"):    # or a later release knows it
+            e.message += f"; this is PartDim {partdim.RELEASE}"
+        elif e.rule == "D21" and reason:
             e.message += f"; {reason}"
         elif e.rule in ("D02", "D21") and unnamed:
             e.message += "".join(f'; the holes of "{n}" are not known: {why}'
@@ -227,6 +231,8 @@ def _table(drawing: partdim.Drawing):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="partdim", description=__doc__)
+    ap.add_argument("--version", action="version",
+                    version=f"partdim {partdim.RELEASE}")
     ap.add_argument("file", metavar="FILE.dim")
     ap.add_argument("--part", metavar="FILE",
                     help="the part, .part or .json; default: the file of the "

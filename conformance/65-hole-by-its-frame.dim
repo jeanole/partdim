@@ -1,11 +1,12 @@
 // expect: ok
-// rule: all about a hole: diameter, position
+// rule: all about a hole: diameter, position, how far it leans
 // part: cross-holes.json
 // shows: side.d | hole | 4 | ⌀4.0x15.0 / ⌀8.0x6.0
 // shows: side.position | length | 20 | 20.0
 // shows: slanted.d | hole | 4 | ⌀4.0
 // shows: slanted.position | length | 16.905 | 16.9
-// open: diameter 30, diameter 80, z 60, around 70.001, around 90
+// shows: slanted.lean | angle | 30.001 | 30.0°
+// open: diameter 30, diameter 80, z 60, hole 4, around 70.001, around 90
 partdim 0.2
 
 dim hole side, slanted

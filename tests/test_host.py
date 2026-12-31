@@ -66,8 +66,8 @@ def test_a_host_says_it_in_its_own_words():
     e = e.value
     assert (e.code, e.line, e.params) == (
         "differs", 3, {"name": "l", "measured": 30, "value": 31})
-    german = {"differs": "{name} misst {measured:g} statt {value:g}"}
-    assert partdim.say(e, german) == "l misst 30 statt 31"
+    own = {"differs": "{name} is {measured:g} and not {value:g}"}
+    assert partdim.say(e, own) == "l is 30 and not 31"
     assert partdim.say(e, {}) == e.message
     assert str(e) == f"line 3: {e.message} [D01]"
 
@@ -75,13 +75,13 @@ def test_a_host_says_it_in_its_own_words():
 def test_a_reason_inside_a_message_is_said_too():
     with pytest.raises(partdim.TextError) as e:
         read('note "{x:g}" when "a" * 3 == "aaa"')
-    table = {**partdim.MESSAGES, "compute": "nein: {reason}",
-             "times_text": "Text mal Zahl"}
-    assert partdim.say(e.value, table) == "nein: Text mal Zahl"
+    table = {**partdim.MESSAGES, "compute": "refused: {reason}",
+             "times_text": "text times number"}
+    assert partdim.say(e.value, table) == "refused: text times number"
     with pytest.raises(partdim.PartError) as e:
         read("", tolerances={"t": {"plus": 1, "minus": 1, "size": "Q"}})
-    table = {**partdim.MESSAGES, "place": "wo ist {name}?"}
-    assert partdim.say(e.value, table) == 'the tolerance "t": wo ist Q?'
+    table = {**partdim.MESSAGES, "place": "where is {name}?"}
+    assert partdim.say(e.value, table) == 'the tolerance "t": where is Q?'
 
 
 def test_a_warning_is_a_text_with_a_code():
@@ -89,7 +89,7 @@ def test_a_warning_is_a_text_with_a_code():
     w = d.warnings[0]
     assert isinstance(w, str) and "stands in no drawing" in w
     assert (w.code, w.params) == ("unshown", {"name": "other"})
-    assert partdim.say(w, {"unshown": "{name} fehlt"}) == "other fehlt"
+    assert partdim.say(w, {"unshown": "{name} is missing"}) == "other is missing"
     assert partdim.say("plain", {}) == "plain"
 
 

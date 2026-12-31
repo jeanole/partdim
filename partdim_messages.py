@@ -152,6 +152,12 @@ MESSAGES = {
     # warnings
     "unchecked": "not checked against the shape: the part gives no "
                  '"profile"',
+    "partial": "faces of the part that the half section and the holes do not "
+               "show: {count}; their sizes are neither checked nor open",
+    "unsure": '"{name}" lies on nothing the half section shows, perhaps on '
+              "one of the other faces: not checked",
+    "rounded": 'the dimension "{name}" prints {printed}, the value is '
+               '{value:.10g}: "{{{name}:g}}" in its text prints it whole',
     "unchecked_value": 'the dimension "{name}" is not checked: its value '
                        "could not be read ({reason})",
     "row_unseen": 'a row of the table "{name}" stands on no sheet: the table is '
