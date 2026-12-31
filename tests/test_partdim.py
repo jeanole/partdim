@@ -554,6 +554,20 @@ def test_the_section_and_the_holes_of_a_solid(tmp_path, body, corners, steps):
         ([pytest.approx(s) for s in run], blind) for run, blind in steps]
 
 
+@pytest.mark.parametrize("corners", [
+    # a shoulder that looks down: PartUp lists its plane as -z, minus the
+    # height; above z = 0, below it, and with others beside it
+    [[0, 0], [10, 0], [10, 30], [20, 30], [20, 40], [0, 40]],
+    [[0, -60], [10, -60], [10, -30], [20, -30], [20, -20], [0, -20]],
+    [[0, 5], [20, 5], [20, 15], [10, 15], [10, 30], [20, 30], [20, 40],
+     [0, 40]],
+    [[0, 0], [20, 0], [20, 10], [10, 10], [10, 40], [0, 40]]])
+def test_a_shoulder_may_look_down_at_any_height(tmp_path, corners):
+    out = solid(f"sketch h on xz {{ p = polygon({corners}) }}\n"
+                "b = revolve(h, axis: y)", tmp_path)
+    assert sorted(p[:2] for p in out["profile"]) == sorted(corners)
+
+
 @pytest.mark.parametrize("body, radius", [
     (DISC + "f = fillet(edges(b.top), 3)", 3),
     ("sketch h on xz { p = polygon([[10,0],[30,0],[30,5],[20,5],[20,25],"
@@ -818,6 +832,16 @@ FACES = {
     "cones": [], "tori": [],
     "planes": [{"normal": [0, 0, -1], "offset_mm": 0},
                {"normal": [0, 0, 1], "offset_mm": 20}]}
+
+
+def test_the_offset_of_a_plane_counts_along_its_normal():
+    # the disc between z = 5 and 25; without PartUp, so it runs anywhere
+    up = FACES | {
+        "cylinders": [FACES["cylinders"][0] | {"center_mm": [0, 0, 15],
+                                               "axial_span_mm": [5, 25]}],
+        "planes": [{"normal": [0, 0, -1], "offset_mm": -5},
+                   {"normal": [0, 0, 1], "offset_mm": 25}]}
+    assert {z for _r, z, _b in partdim_partup.turned(up)["profile"]} == {5, 25}
 
 
 def test_faces_that_miss_the_volume_are_no_shape():
