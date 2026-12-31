@@ -20,6 +20,7 @@ from partdim_expr import (MAX_ZAHL, NAME, TeilFehler, TextFehler, Werte,
 
 VERSION = "0.1"             # der Sprache, steht in der ersten Zeile
 
+ENTWURF = "0.2"             # docs/draft-0.2.md: braucht den Körper
 KLEINSTES = 1e-3            # mm, Grad
 
 MUSTER = {
@@ -126,6 +127,11 @@ def lesen(quelle: str, werte: dict | None = None, punkte: dict | None = None,
     b = Blatt(werte=Werte() if werte is None else werte)
     b.punkte = {n: punkt(list(p)) for n, p in (punkte or {}).items()}
     alle = list(zeilen(quelle))
+    if alle and alle[0][1] == f"partdim {ENTWURF}":
+        raise TextFehler(
+            f"Zeile {alle[0][0]}: partdim {ENTWURF} ist ein Entwurf "
+            "(docs/draft-0.2.md). Seine Maße liest man am gebauten Körper ab, "
+            "und dieses Werkzeug baut keinen")
     if not alle or alle[0][1] != f"partdim {VERSION}":
         raise TextFehler(f"Zeile {alle[0][0] if alle else 1}: eine "
                          f"PartDim-Datei beginnt mit „partdim {VERSION}“")

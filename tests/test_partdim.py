@@ -358,3 +358,9 @@ def test_the_links_between_the_pages_lead_somewhere():
             p = (page.parent / file).resolve() if file else page
             assert p.exists(), f"{page.name}: {ziel}"
             assert not anchor or anchor in anchors(p), f"{page.name}: {ziel}"
+
+
+def test_the_draft_is_refused_with_the_reason():
+    """0.2 measures the built body, which this tool does not have."""
+    with pytest.raises(partdim.TeilFehler, match="baut keinen"):
+        partdim.lesen("partdim 0.2\ndim dia d\n", {"d": 20})

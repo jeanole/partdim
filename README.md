@@ -127,6 +127,10 @@ Early draft, version 0.1. The language may still change.
   parts that are not turned ([open questions](docs/open-questions.md)).
 - Function names and messages are still German. The language itself is English.
 
+- **Next:** [draft 0.2](docs/draft-0.2.md) adds holes, an end view, details, two sheets
+  and must dimensions beside automatic ones. It needs the built solid, so the
+  command here refuses it and says so. Its cases are in `conformance/draft-0.2/`.
+
 ## Take part
 
 The most useful thing right now is a drawing PartDim cannot describe: a photo or

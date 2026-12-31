@@ -1,0 +1,23 @@
+// expect: ok
+// status: today
+// rule: a name may repeat where only one of its statements applies
+part "One name two conditions" {
+  param {
+    let d = 10
+    let da = 18
+    let l = 30
+    let long = l > 20
+  }
+  shape {
+    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
+  }
+  dim {
+    point A = [da/2, 0]
+    point B = [da/2, l]
+    point I = [d/2, l]
+    dim l: A to B below
+    dim d: dia I left
+    dim da: dia B right when long
+    dim da: dia A right when not long
+  }
+}

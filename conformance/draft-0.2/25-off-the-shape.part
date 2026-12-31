@@ -1,0 +1,23 @@
+// expect: error D10
+// status: today
+// message: liegt nicht auf der Form
+part "Off the shape" {
+  param {
+    let d = 10
+    let da = 18
+    let l = 30
+  }
+  shape {
+    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
+  }
+  dim {
+    point A = [da/2, 0]
+    point B = [da/2, l]
+    point I = [d/2, l]
+    point Q = [7, 12]
+    dim l: A to B below
+    dim da: dia B right
+    dim d: dia I left
+    dim t: A to Q above
+  }
+}
