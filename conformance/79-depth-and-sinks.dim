@@ -1,0 +1,15 @@
+// expect: ok
+// rule: a hole says its depth and its sinks, with a thread its designation; holes that differ in them are not equal
+// part: sunk-holes.json
+// shows: tap.d | hole | 6.8 | 3x M8 / ⌀6.8x12.0
+// shows: tap.circle | pitch_circle | 60 | ⌀60.0
+// shows: tap.pitch | around | 120 | 120.0°
+// adds: auto.d1 | diameter | 80 | ⌀80.0
+// adds: auto.l1 | length | 20 | 20.0
+// adds: auto.hole1 | hole | 6.8 | 3x ⌀6.8 / ⌀11.0x6.0
+// adds: auto.pitch1 | around | 120 | 120.0°
+// adds: auto.angle1 | around | 60 | 60.0°
+// open:
+partdim 0.2
+dim hole tap
+extra auto

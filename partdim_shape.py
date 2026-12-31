@@ -34,6 +34,7 @@ class Hole:
     axis: tuple
     steps: list
     blind: bool
+    thread: str | None = None
 
     @property
     def axial(self) -> bool:
@@ -60,6 +61,7 @@ class Group:
     blind: bool
     holes: list                 # numbers, by angle
     angles: list
+    thread: str | None = None
     even: bool = False
 
     def like(self, other) -> bool:
@@ -145,12 +147,17 @@ def _outline(profile) -> list:
 
 def _hole(i: int, x) -> Hole:
     what = f"hole {i}"
-    _record(x, what, {"origin", "axis", "steps"}, {"blind"})
+    _record(x, what, {"origin", "axis", "steps"},
+            {"blind", "thread"})
     origin = numbers(x["origin"], f"origin of {what}", 3)
     axis = _direction(x["axis"], f"axis of {what}")
     blind = x.get("blind", False)
     if not isinstance(blind, bool):
         raise wrong(f"blind of {what} is true or false")
+    thread = x.get("thread")
+    if thread is not None and not (isinstance(thread, str)
+                                   and 0 < len(thread) <= 40):
+        raise wrong(f"thread of {what} is its designation, such as M8")
     steps = []
     for s in _limited(x["steps"], list, f"steps of {what}", MAX_STEPS):
         t0, r0, t1, r1 = numbers(s, f"a step of {what}", 4)
@@ -176,7 +183,7 @@ def _hole(i: int, x) -> Hole:
             axis = tuple(0.0 - a for a in axis)
     steps = [(shift - t1, r1, shift - t0, r0) if flip
              else (t0 - shift, r0, t1 - shift, r1) for t0, r0, t1, r1 in steps]
-    return Hole(origin, axis, sorted(steps), blind)
+    return Hole(origin, axis, sorted(steps), blind, thread)
 
 
 def _thread(i: int, x) -> tuple:
@@ -219,6 +226,7 @@ class Shape:
         self.planes = [
             (p[1], min(p[0], q[0]), max(p[0], q[0])) for p, q, b in self.edges
             if not b and abs(p[1] - q[1]) < SMALLEST]
+        self.polygon = polygon(self.corners)
         self.groups = self._groups()
         self._at = {n: self.hole_at(f.origin, f.axis)
                     for n, f in self.frames.items()}
@@ -239,14 +247,15 @@ class Shape:
                 (h.origin[2], math.degrees(math.asin(h.axis[2])), h.axis[:2]))
             angle = round(math.degrees(math.atan2(y, x)) % 360, 4) % 360
             g = next((g for g in out if g.axial == h.axial
-                      and g.blind == h.blind and len(g.steps) == len(steps)
+                      and g.blind == h.blind and g.thread == h.thread
+                      and len(g.steps) == len(steps)
                       and abs(g.place - place) < EQUAL
                       and abs(g.slope - slope) < 0.01
                       and all(abs(a - b) < 0.01 for s, t in zip(
                           g.steps, steps) for a, b in zip(s, t))), None)
             if g is None:
                 g = Group(h.axial, round(place, 3), round(slope, 3),
-                          h.diameter, steps, h.blind, [], [])
+                          h.diameter, steps, h.blind, [], [], h.thread)
                 out.append(g)
             g.holes.append(i)
             g.angles.append(angle)
@@ -287,6 +296,70 @@ class Shape:
         return [((g.place + s * r0, t0), (g.place + s * r1, t1))
                 for t0, r0, t1, r1 in self.holes[g.holes[0]].steps
                 for s in (1, -1) if t0 != t1 or r0 != r1]
+
+    def bore(self, i: int) -> dict:
+        """What there is to say of a hole beside its diameter: ``thread``,
+        ``depth`` of a blind one, down to the end of the drilled cylinder,
+        and ``sinks``, the wider steps from the mouth inwards, each with
+        ``diameter`` and ``depth`` or ``angle``. Only what it has."""
+        h, out = self.holes[i], {}
+        if h.thread:
+            out["thread"] = h.thread
+        across, along = math.hypot(*h.axis[:2]), h.axis[2]
+        side = math.hypot(*h.origin[:2])
+        low, high = h.steps[0][0], max(s[2] for s in h.steps)
+
+        def at(t):                      # (r, z) on the axis of the hole
+            return (side if h.axial else t * across, h.origin[2] + t * along)
+        # where the axis passes the surface of the part
+        a, b = low - high + low - 1, high + high - low + 1
+        if not h.axial:
+            a = max(a, 0.0)
+        p, q = at(a), at(b)
+        long = math.dist(p, q)
+        passes = [a + (b - a) * math.dist(p, c) / long
+                  for e in self.edges for c in crossings(p, q, e)]
+        work(4 * len(self.edges))
+
+        def mouth(t):
+            r, z = at(t)
+            if inside(self.polygon, abs(r), z) or not passes:
+                return None
+            return min(passes, key=lambda x: abs(x - t))
+        start, end = mouth(low + SMALLEST), mouth(high - SMALLEST)
+        # a face square to the axis is met exactly
+        for t, name in ((low, "start"), (high, "end")):
+            near = [x for x in passes if abs(x - t) < EQUAL]
+            if near and name == "start":
+                start = near[0]
+            elif near:
+                end = near[0]
+        drill = [s for s in h.steps if abs(s[1] - s[3]) < SMALLEST
+                 and abs(2 * s[1] - h.diameter) < EQUAL]
+        if not drill:
+            return out
+        first, last = drill[0][0], drill[-1][2]
+        if h.blind and (start is None) != (end is None):
+            out["depth"] = last - start if end is None else end - first
+        sinks = []
+        for t0, r0, t1, r1 in h.steps:
+            if max(r0, r1) < h.diameter / 2 + SMALLEST:
+                continue                # the drill, or its tip
+            before = t1 < first + SMALLEST
+            m = start if before else end
+            if abs(r0 - r1) < SMALLEST:
+                if m is not None and (before or t0 > last - SMALLEST):
+                    sinks.append((abs((t0 if before else t1) - m), {
+                        "diameter": 2 * r0,
+                        "depth": t1 - m if before else m - t0}))
+            else:
+                sinks.append((abs((t0 if before else t1) - (m or 0.0)), {
+                    "diameter": 2 * max(r0, r1), "angle": 2 * math.degrees(
+                        math.atan2(abs(r1 - r0), t1 - t0))}))
+        if sinks:
+            out["sinks"] = [s for _t, s in sorted(
+                sinks, key=lambda x: x[0])]
+        return out
 
     def mouth(self, i: int) -> tuple:
         """``(r, z)`` where the axis of a hole across the part meets its
@@ -417,6 +490,32 @@ def missing(data: str, what: str) -> TextError:
 
 
 # ----------------------------------------------------------------- geometry
+
+
+def polygon(corners: list) -> list:
+    """The half section with short chords in place of its arcs."""
+    out = []
+    for p, q in zip(corners, corners[1:] + corners[:1]):
+        out.append(p[:2])
+        if len(p) > 2 and p[2]:
+            m, r = centre(p[:2], q[:2], p[2])
+            start = math.atan2(p[1] - m[1], p[0] - m[0])
+            sweep = 4 * math.atan(p[2])
+            out += [(m[0] + r * math.cos(start + sweep * k / 32),
+                     m[1] + r * math.sin(start + sweep * k / 32))
+                    for k in range(1, 32)]
+    return out
+
+
+def inside(corners: list, r: float, z: float) -> bool:
+    """Whether a point lies in the half section :func:`polygon` gave."""
+    odd, a = False, corners[-1] if corners else None
+    for b in corners:
+        if (a[1] > z) != (b[1] > z) and r < a[0] + (z - a[1]) * (
+                b[0] - a[0]) / (b[1] - a[1]):
+            odd = not odd
+        a = b
+    return odd
 
 
 def _sort(edge) -> str:

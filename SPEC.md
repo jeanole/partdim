@@ -43,7 +43,8 @@ from the part, so that no fact has to stand in two places:
 | tolerance of a size | `tolerance n = size(…, fit:)` or `size(…, plus:, minus:)` | printed by the dimension `n` |
 | datum, position tolerance | `datum`, `tolerance n = position(…)` | not shown; a warning for the tolerance |
 | material | `material "1.4571"` | the value `material`, as in `"{material}"` |
-| thread of a hole | `bolts = hole(…, thread: "M8")` | the value `bolts.thread`, as in `"{bolts.thread}"` |
+| thread of a hole | `bolts = hole(…, thread: "M8")` | printed by the hole, as in `4x M8`; also the value `bolts.thread` |
+| name of holes | `bolts = hole(…)`, `x = cut(…)` | the frames `bolts`, `bolts_1`, `bolts_2`, … |
 | designation, process | `designation`, `made by` | not read; what a table or note prints of it comes as a value |
 | components and their number | an assembly | not read; a parts list is [written and unchecked](#4-statements) |
 | limits of the part | `check` | not read |
@@ -61,7 +62,7 @@ argument of `partdim.read`. All may be left out.
 | `points` | name → `[r, z]`: distance from the axis, position along it |
 | `frames` | name → `{"origin": [x, y, z], "axis": [x, y, z]}` |
 | `profile` | the closed half section **without the holes**: a list of corners `[r, z]` or `[r, z, bulge]` |
-| `holes` | a list of `{"origin": …, "axis": …, "steps": [[t0, r0, t1, r1], …], "blind": false}` |
+| `holes` | a list of `{"origin": …, "axis": …, "steps": [[t0, r0, t1, r1], …], "blind": false, "thread": "M8"}`; the last two may be left out |
 | `threads` | a list of objects with `crest` and `root`, both diameters |
 | `tolerances` | name → see [section 7](#7-tolerances) |
 
@@ -72,7 +73,7 @@ argument of `partdim.read`. All may be left out.
   arc, positive counterclockwise, 0 for a straight piece.
 - **`holes`**: each step is a cylinder or cone of radius `r0` at distance `t0` from `origin`
   along `axis`, to `r1` at `t1`. The hole's diameter is that of its smallest cylinder.
-  `blind` says that it ends inside the part. The axis of a hole is either parallel to the
+  `blind` says that it ends inside the part, `thread` is the designation of its thread. The axis of a hole is either parallel to the
   part's axis or meets it; one that runs past it is refused. Holes need a `profile`; without
   the key there are none.
 - **`frames`**: a frame on the axis stands for the plane face at its z; one on the axis of a
@@ -114,11 +115,19 @@ refused. Masses are in grams.
 
 If PartUp is installed, the command has it build a `.part` file for a text of version 0.2 and takes
 `profile` and `holes` from the faces of the solid. That needs one solid of planes square to z and of
-cylinders, cones and tori: around z they are the section, beside z, hollow and along z, the holes. The
-section less the holes has to have the volume of the solid. Otherwise there is no shape (2.1), and a
+cylinders, cones and tori: around z they are the section, beside z, hollow and along z, the holes. A
+hollow cylinder or cone whose axis meets z is a hole across or slanted, a plane square to it its
+bottom or a shoulder. The section less the holes has to have the volume of the solid; what holes
+across the axis take is summed up numerically and may differ by 0.2 %. Otherwise there is no shape (2.1), and a
 warning gives the reason; so does the message of a statement that needs one. `size(…, plus:, minus:)`
-is kept from PartUp, which builds no part that has it; no tolerance changes the solid. `frames` and
-`threads` are not given.
+is kept from PartUp, which builds no part that has it; no tolerance changes the solid. `threads` are not given.
+
+PartUp does not name the faces of a hole. For each `NAME = hole(…)` or `NAME = cut(…)` that the text
+names or that has a `thread:`, PartUp therefore builds the part once more without that statement: the
+holes that are gone are those of `NAME`. They get the frames `NAME_1`, `NAME_2`, … counterclockwise
+from +x, `NAME` stands for the first, and the thread. That does not work where another statement
+needs the feature, or where other holes change without it; the message or a warning says so. A bore
+on the axis is a diameter, not such a hole. A `point` of the same name goes first.
 
 ## 3. Grammar
 
@@ -207,12 +216,18 @@ and values it names need not exist.
 diameters: a hole, a turned surface, a pitch circle or the end of a cone. The value is looked
 up on the shape; if it is not there, that is an error (D15). A length found twice, such as the
 depth of a recess on both sides, is shown twice, the second as `c.2`. Equal holes are shown
-once, with their count.
+once, with their count. `dim dia` prints the diameter alone.
 
 **`dim hole f`** gives everything about the hole at frame `f`: `f.d`, its diameter with the
 count of equal holes; `f.circle`, its pitch circle, or `f.position`, where its axis leaves the
 shape, from the nearer end face; `f.pitch`, the angle to the next one, if three or more are
 evenly spaced.
+
+`f.d` says all of the hole beside its diameter: `4x ⌀6.0x15.0 / ⌀11.0x6.0` is a blind hole 15 deep with
+a counterbore 6 deep, `⌀11.0x90°` a countersink. Depths count from the mouth, that of a blind hole to
+the end of its cylinder, without the tip of the drill. With a thread the designation stands first:
+`4x M8`, blind `4x M8 / ⌀6.8x12.0`, where the depth is that of the drilled hole; how long the thread
+is, no data says. A through hole has no depth.
 
 **`dim n: A to B`** is the distance along the axis. With `left` or `right` it is the distance
 across the axis, |r(A) − r(B)|, also without a side if one of them is a hole along the axis.
@@ -276,12 +291,13 @@ both. The same name may stand once on each. `point` and `flow` take no sheet.
    closes a chain. Added ones are named `auto.d1`, `auto.l1`, `auto.chamfer1`, `auto.r1`,
    `auto.hole1`, `auto.circle1`, `auto.position1`, `auto.pitch1`, `auto.angle1`.
 3. Sizes nothing determines are listed as `open`, not printed on the sheet. That is a hint, not a
-   check that the drawing is complete: the depth, steps and countersink of a hole are not in it.
+   check that the drawing is complete: how far a slanted hole leans is not in it. Where a dimension
+   gives a hole only its diameter, its depth and sinks are listed as `hole_depth` and `sink` and not added.
 4. The same text and data always give the same dimensions.
 
 What is added, in this order: each turned diameter once, the overall length, chamfers up to
 3 mm (or 3 % of the part), the radii of arcs, steps from the nearer end face, the ends of
-cones, then for the holes diameter, pitch circle or position, pitch, and the angles between
+cones, then for the holes diameter with depth, sinks and thread (holes that differ in them are not equal), pitch circle or position, pitch, and the angles between
 single ones, the largest gap left out.
 
 **How it is decided.** Unknown are the positions z and radii r of the profile's corners and the
@@ -321,7 +337,7 @@ Two sizes that are equal by coincidence for one set of values look like one. Loo
 | `diameter` | `points`, one |
 | `angle` | `points`: the corner and its two legs |
 | `around` | `from`, the direction it starts at, counterclockwise; `chain`, the name of its chain |
-| `hole` | `hole`, the index of one of them; `count` |
+| `hole` | `hole`, the index of one of them; `count`; from `dim hole` and `extra auto`, where the hole has it, `thread`, `depth` and `sinks`, a list of `{"diameter", "depth"}` or `{"diameter", "angle"}` from the mouth inwards |
 | `pitch_circle` | `hole` |
 | `chamfer` | `points`, `angle`, `count` |
 | `radius` | `points`, `bulge`; only added |

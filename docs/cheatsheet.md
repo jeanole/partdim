@@ -34,7 +34,7 @@ PartDim is not Partdown. Keep `dim`, `note` and `point` out of a `.part` file, a
 partdim 0.2                                  first line of every file
 dim NAME, NAME                               lengths, found on the shape by value
 dim dia NAME, NAME                           diameters, holes, pitch circles by value
-dim hole FRAME                               diameter, count, position, pitch of a hole
+dim hole FRAME                               diameter, count, depth, sinks, thread, position, pitch
 point NAME = [r, z]                          r radius, z position along the axis
 dim NAME: P to Q [above|below]               length |z(P) - z(Q)|
 dim NAME: P to Q left|right                  across the axis |r(P) - r(Q)|
@@ -69,8 +69,8 @@ STATEMENT on workshop|customer when CONDITION
 8. No tolerances here. They stand in the part, `tolerance d = size(bore.wall, fit: "H7")` or
    `size(…, plus: 0, minus: 0.1)`; name the dimension like it.
 9. `dim l`, `dim dia d`, `dim hole`, `chamfer`, `extra auto` need the shape of the part: from PartUp for a
-   `.part`, if installed and the part is turned about z with holes along z, else as JSON. `dim hole` needs
-   `frames`, so JSON. Without a shape use points.
+   `.part`, if installed and the part is turned about z with holes along or across z, else as JSON. In `dim hole NAME` the
+   name is that of `NAME = hole(…)` in the part, or a frame of the JSON. Without a shape use points.
 
 ## Loop
 

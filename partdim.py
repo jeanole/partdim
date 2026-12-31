@@ -767,6 +767,25 @@ def decimals(value: float) -> int:
     return 2 if exact and abs(value - round(value, 1)) > 1e-6 else 1
 
 
+def _hole_text(m: dict, out: str) -> str:
+    """``4x ⌀6.0x10.0 / ⌀11.0x6.0``: diameter and depth, then each sink with
+    its depth or angle. With a thread its designation stands first; its own
+    length is not known, the depth is that of the drill."""
+    def size(x):
+        return f"{x:.{decimals(x)}f}"
+    if m.get("thread"):
+        count = f"{m['count']}x " if m["count"] > 1 else ""
+        out = count + m["thread"] + (
+            f" / ⌀{size(m['value'])}" if "depth" in m else "")
+    if "depth" in m:
+        out += "x" + size(m["depth"])
+    for x in m.get("sinks", ()):
+        out += f" / ⌀{size(x['diameter'])}x" + (
+            size(x["depth"]) if "depth" in x
+            else f"{x['angle']:.{int(abs(x['angle'] - round(x['angle'])) > 0.05)}f}°")
+    return out
+
+
 def _printed(m: dict) -> str:
     """What the sheet says, without the tolerance."""
     value = m.get("nominal", m["value"])
@@ -782,6 +801,8 @@ def _printed(m: dict) -> str:
         elif m["kind"] == "radius":
             out += "R"
         out += shown
+        if m["kind"] == "hole":
+            out = _hole_text(m, out)
         if m["kind"] == "chamfer":
             at = m["angle"]
             out += f"x{at:.{0 if abs(at - 45) < 0.05 else 1}f}°"
