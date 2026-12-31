@@ -4,6 +4,7 @@
 // shows: da | diameter | 80 | ⌀80.0 ground
 // shows: l | length | 40 | 40.0 finished
 // shows: dk | hole | 9 | 6x ⌀9.0 for M10
+// open: around 30, around 60, diameter 30, hole 6, pitch_circle 55, position 12
 partdim 0.2
 
 dim dia da "%%c<> ground"
