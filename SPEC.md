@@ -5,7 +5,7 @@ which sizes, holes, notes and tables. It does not say where a dimension line goe
 program that draws decides that.
 
 Its task is to bring what the text names onto the drawing, exactly that and at the right place:
-dimensions, and what is to be said beside them, at a diameter, a hole or a face. The rules of [section 8](#8-rules) serve that. Whether a drawing is complete is the
+dimensions, what is to be said beside them, at a diameter, a hole or a face, and tables. The rules of [section 8](#8-rules) serve that. Whether a drawing is complete is the
 author's to decide, not PartDim's.
 
 This page defines the language. What the tool in this repository does not do is said

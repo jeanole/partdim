@@ -261,7 +261,8 @@ def _param(r: _Reader, out: dict, given: dict) -> tuple:
     if low is not None and not low <= value <= high:
         raise PartError(f"{name}: {value:.10g} is not allowed, only "
                         f"{low:.10g} to {high:.10g}", "D24")
-    return name, value
+    # a count is printed as one: 8 holes, not 8.0
+    return name, int(value) if kind == "count" else value
 
 
 def _let(r: _Reader, name: str, out: Values, given: dict, computed: set):

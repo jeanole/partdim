@@ -1,5 +1,15 @@
 partdim 0.2
 
-dim dia da, d, dk, k
+point B = [k/2, l]
+point R = [da/2, 0]
+
+dim dia da "%%c<> ground"
+dim dia dk "{n}x %%c<> for M10"
+dim dia d, k
 dim l
-extra auto
+dim rest: B to R right
+note "deburr" at B
+
+table marking "Marking|on the rim"
+row marking "Cover {da:g} x {l:g}"
+row marking "{n} x M10 on %%c{k:g}"

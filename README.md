@@ -1,14 +1,16 @@
 # PartDim
 
-**The dimensioned drawing of a turned part, as text.** PartDim says which sizes,
-holes, notes and tables a drawing shows. Change an input of the part and the drawing
-follows, for every size of a family, without anyone touching a drawing.
+**What the drawing of a turned part shows, as text.** In a small file of its own you write
+the dimensions, notes and tables that belong on the drawing. PartDim measures them on the
+part and gives them out as a list, or as data for a program that draws. It does not draw
+itself. Change an input of the part and the same file fits the next size.
 
 | as written | `l = 60`, `b = 3` |
 | --- | --- |
 | ![Bush with a collar, five dimensions](docs/img/bush.svg) | ![The same text for a bush 60 mm long with a collar of 3 mm](docs/img/bush-60.svg) |
 
-Both drawings come from this one file ([`examples/bush.dim`](examples/bush.dim)):
+Both drawings show what this one file says ([`examples/bush.dim`](examples/bush.dim)). A CAD
+application that uses PartDim drew them; it is not in this repository.
 
 ```partdim
 partdim 0.2
@@ -32,9 +34,10 @@ The part itself is a file beside it, here an ordinary Partdown one,
 [`examples/bush.part`](examples/bush.part). PartDim uses its names: `l`, `da`, `dc`. The fit
 H7 on the bore comes from there, too.
 
-PartDim extends Partdown 2 and 3 and repeats nothing they can say: inputs, units, tolerances,
-material and datums stay in the part. PartDim adds what Partdown has no words for, the points,
-dimensions, lines, notes and tables of a drawing
+PartDim is a language beside Partdown 2 and 3, in a file beside the part; nothing of it goes into
+the `.part` file. It repeats nothing Partdown can say: inputs, units, tolerances and material stay
+in the part. It adds what Partdown has no words for, the points, dimensions, lines, notes and
+tables of a drawing
 ([who says what](SPEC.md#11-what-partdown-says-already)).
 
 [Reference](docs/reference.md) · [Card for agents](docs/cheatsheet.md) ·
@@ -43,20 +46,52 @@ dimensions, lines, notes and tables of a drawing
 ## What it is for
 
 PartDim brings what its text names onto the drawing of the part, exactly that and at the right
-place. That is dimensions, and further information the part does not hold: a word at an outside
-diameter, a note at a hole, one more dimension.
+place. Beside the dimensions that is further information the part does not hold: a word at an
+outside diameter, a note at a hole, one more dimension, a table. All four stand in
+[`cover.dim`](examples/partup/cover.dim), for a flange written in Partdown,
+[`cover.part`](examples/partup/cover.part):
 
-```text
-dim dia da "%%c<> ground"                 ⌀120.0 ground
-dim dia dk "{n}x %%c<> for M10"           6x ⌀11.0 for M10
-note "deburr" at B                        a note with a leader to the point B
-dim rest: B to R right                    one more dimension, from B to R
+```partdim
+partdim 0.2
+
+point B = [k/2, l]
+point R = [da/2, 0]
+
+dim dia da "%%c<> ground"
+dim dia dk "{n}x %%c<> for M10"
+dim dia d, k
+dim l
+dim rest: B to R right
+note "deburr" at B
+
+table marking "Marking|on the rim"
+row marking "Cover {da:g} x {l:g}"
+row marking "{n} x M10 on %%c{k:g}"
 ```
 
-What it checks serves that: a named dimension has to fit the part. Whether the drawing
-is complete is not its job but the author's. `open` is a hint and no promise: it does not list,
-for example, the depth or the countersink of a hole. `extra auto` adds dimensions only where the
-text asks for it.
+`da`, `k` and `n` are values of the part, `B` and `R` points `[radius, position along the axis]`. In a
+text `<>` stands for the measured number, `%%c` for ⌀ and `{n}` for a value. With
+[PartUp](docs/reference.md#the-shape-of-a-part-file) installed, which builds the part,
+`partdim examples/partup/cover.dim` prints:
+
+```text
+da            diameter          120  ⌀120.0 ground
+dk            hole               11  6x ⌀11.0 for M10
+d             diameter           50  ⌀50.0 H7
+k             pitch circle       90  ⌀90.0
+l             length             18  18.0
+rest          across             15  15.0
+table: marking  Marking | on the rim
+       Cover 120 x 18
+       6 x M10 on ⌀90
+note: deburr  at [45, 18]
+open: diameter 118, z = 17, angle 60°
+```
+
+PartDim's checks serve that purpose: a named dimension has to fit the part. Whether the drawing is
+complete is not its job but the author's. The last line, `open`, names sizes no dimension gives. It
+is a hint and no promise: it does not list, for example, the depth or the countersink of a hole.
+`extra auto` adds dimensions, only where the text asks for it.
 
 ## Why
 
@@ -119,7 +154,8 @@ note: Deburr all edges  on workshop
 ```
 
 It needs Python 3.11 or newer and nothing else. `--json` gives everything as data,
-`--set heat=A17` another value. In Python:
+`--set heat=A17` another value; a shape given as JSON does not change with it. In Python, with your
+own data in place of `...`:
 
 ```python
 import partdim
@@ -161,8 +197,7 @@ Version 0.2, early: the language may still change.
   [PartUp](docs/reference.md#the-shape-of-a-part-file) if that is installed
   (`pip install ".[partup]"`) and the part is turned with holes along its axis. Else only the
   numbers of a `.part` are read: measures from points work, looking a size up on the shape
-  does not, and the message says so. The pictures on these pages come from a CAD application that uses
-  PartDim; hatching and visible edges were added to them.
+  does not, and the message says so. In the pictures on these pages hatching and visible edges were added.
 - **Not covered:** parts that are not turned, and
   [more](SPEC.md#10-not-implemented-not-covered).
 

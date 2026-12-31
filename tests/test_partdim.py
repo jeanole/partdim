@@ -405,7 +405,7 @@ PARTS = sorted(set(HERE.rglob("*.part")) - set(REFUSED))
 
 def test_every_partdim_block_in_the_pages_is_an_example():
     """... and so is read, with the part it belongs to."""
-    files = [p.read_text("utf-8") for p in EXAMPLES.glob("*.dim")]
+    files = [p.read_text("utf-8") for p in EXAMPLES.rglob("*.dim")]
     shown = [(p, text) for p, lang, text in BLOCKS if lang == "partdim"]
     assert len({p for p, _ in shown}) >= 3
     for page, text in shown:
@@ -490,12 +490,18 @@ def test_a_part_with_holes_needs_no_json():
     cover = EXAMPLES / "partup" / "cover.dim"
     d = partdim_cli.read(cover, overrides={"n": 8.0, "da": 140.0})
     assert [(m["name"], m["printed"]) for m in d.dimensions] == [
-        ("da", "⌀140.0"), ("d", "⌀50.0"), ("dk", "8x ⌀11.0"), ("k", "⌀90.0"),
-        ("l", "18.0")]
-    assert d.dimensions[1]["tolerance"] == {"fit": "H7"}
+        ("da", "⌀140.0 ground"), ("dk", "8x ⌀11.0 for M10"), ("d", "⌀50.0"),
+        ("k", "⌀90.0"), ("l", "18.0"), ("rest", "25.0")]
+    assert d.dimensions[2]["tolerance"] == {"fit": "H7"}
+    assert d.notes[0]["at"] == (45, 18) and not d.warnings
+    assert [r["text"] for r in d.tables[0]["rows"]] == [
+        "Cover 140 x 18", "8 x M10 on %%c90"]
+    data, _ = partdim_cli.read_part(cover.with_suffix(".part"))
+    data |= partdim_partup.shape(cover.with_suffix(".part"))
+    d = partdim.read("partdim 0.2\nextra auto", **data)
     assert [m["printed"] for m in d.added["workshop"]] == [
-        "1.0x45°", "45.0°", "15.0°"]       # the last: from up to the first hole
-    assert d.open == {"workshop": [], "customer": []} and not d.warnings
+        "⌀120.0", "⌀50.0", "18.0", "1.0x45°", "6x ⌀11.0", "⌀90.0", "60.0°"]
+    assert d.open == {"workshop": [], "customer": []}
 
 
 def test_a_point_off_the_solid_is_refused(tmp_path):
@@ -593,12 +599,15 @@ def test_without_partup_a_part_gives_its_numbers(tmp_path, monkeypatch):
         f, EXAMPLES / "bush.part").warnings)
 
 
-def test_the_readme_shows_what_the_command_prints(capsys):
+@pytest.mark.parametrize("i, start", [(0, "`partdim "), (1, "partdim ")])
+def test_the_readme_shows_what_the_command_prints(capsys, i, start):
     readme = (HERE / "README.md").read_text("utf-8")
-    command = re.search(r"^partdim (examples.*)$", readme, re.M)[1]
+    command = re.search(rf"^{start}(examples[^`\n]*)", readme, re.M)[1]
+    if "partup" in command:
+        partup()
     file, *rest = shlex.split(command)
     assert partdim_cli.main([str(HERE / file), *rest]) == 0
-    shown = re.search(r"^```text\n(da .*?)^```$", readme, re.M | re.S)[1]
+    shown = re.findall(r"^```text\n(da .*?)^```$", readme, re.M | re.S)[i]
     assert capsys.readouterr().out == shown
 
 
