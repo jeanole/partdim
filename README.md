@@ -260,7 +260,9 @@ Version 0.3.0, early: the language may still change. Version 0.3 of the language
 
 **New in 0.3.0:** views, sections, details and a front view stated by the text, for any part, in files that
 begin with `partdim 0.3`; engraved text, a range of roughness, radii and frames as in Partdown. In Python that
-is the new module `partdim_views`. Files of 0.2 and 0.1 give what they gave before.
+is the new module `partdim_views`. Files of 0.2 and 0.1 give what they gave before,
+and a `.part` with spherical faces about its axis, a domed cap or a dished end, now has a shape: its
+arcs are read, and `dim h` reaches the crown.
 
 **New in 0.2.5:** a stepped `.part` whose shoulder looks down (−z) gets its shape at any height. Before, it was
 refused with "do not join" unless that face lay at z = 0. The language is the same.

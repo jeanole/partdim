@@ -609,12 +609,14 @@ def _diameters(s: Shape, dia: float) -> list:
 
 
 def _lengths(s: Shape, value: float) -> list:
-    """The distances of this value between two plane faces; several that do
-    not overlap (the depth on either side) all stand there."""
-    work(len(s.planes) ** 2 / 20)
+    """The distances of this value between two plane faces, or the crown of
+    a dome; several that do not overlap (the depth on either side) all stand
+    there."""
+    levels = [z for z, *_ in s.planes] + s.crowns
+    work(len(levels) ** 2 / 20)
     pairs = {}
-    for a, *_ in s.planes:
-        for b, *_ in s.planes:
+    for a in levels:
+        for b in levels:
             if abs(b - a - value) < EQUAL:
                 pairs.setdefault((round(a, 3), round(b, 3)), (a, b))
     out = []
