@@ -7,8 +7,11 @@ part "Two tolerances on one size" {
     let da = 40
     let l = 50
   }
-  shape {
-    form "Ring" = [[d/2, 0], [da/2 - 1, 0], [da/2, 1], [da/2, l], [d/2, l]]
+  shape partdown 2 "Ring" {
+    sketch half on xz {
+      p = polygon([[d/2, 0], [da/2 - 1, 0], [da/2, 1], [da/2, l], [d/2, l]])
+    }
+    body = revolve(half, axis: y)
     point A = [da/2, l]
     point B = [da/2, 1]
     tolerance da = size(A, fit: "h9")

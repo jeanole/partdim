@@ -275,7 +275,9 @@ BLOCKS = [(p, m[1], m[2]) for p in PAGES for m in
           re.finditer(r"^```(\w*)\n(.*?)^```$", p.read_text("utf-8"),
                       re.M | re.S)]
 REFUSED = sorted(HERE.glob("conformance/parts/refused/*.part"))
-PARTS = sorted(set(HERE.rglob("*.part")) - set(REFUSED))
+# the cases of draft 0.2 are one host's texts, not Partdown files
+PARTS = sorted(p for p in set(HERE.rglob("*.part")) - set(REFUSED)
+               if "draft-0.2" not in p.parts)
 
 
 def test_every_partdim_block_in_the_pages_is_an_example():

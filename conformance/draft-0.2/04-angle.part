@@ -10,8 +10,11 @@ part "Angle" {
     let w = 45
     let zk = (da - dk)/2 * tan(w)
   }
-  shape {
-    form "Cone" = [[d/2, 0], [dk/2, 0], [da/2, zk], [da/2, l], [d/2, l]]
+  shape partdown 2 "Cone" {
+    sketch half on xz {
+      p = polygon([[d/2, 0], [dk/2, 0], [da/2, zk], [da/2, l], [d/2, l]])
+    }
+    body = revolve(half, axis: y)
   }
   dim {
     point A = [dk/2, 0]

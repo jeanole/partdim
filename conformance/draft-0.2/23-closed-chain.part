@@ -10,8 +10,11 @@ part "Closed chain" {
     let b = 12
     let l = 30
   }
-  shape {
-    form "Stepped ring" = [[d/2, 0], [db/2, 0], [db/2, b], [da/2, b], [da/2, l], [d/2, l]]
+  shape partdown 2 "Stepped ring" {
+    sketch half on xz {
+      p = polygon([[d/2, 0], [db/2, 0], [db/2, b], [da/2, b], [da/2, l], [d/2, l]])
+    }
+    body = revolve(half, axis: y)
   }
   dim {
     point A = [db/2, 0]

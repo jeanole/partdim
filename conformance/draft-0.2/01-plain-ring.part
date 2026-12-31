@@ -7,8 +7,11 @@ part "Plain ring" {
     let da = 18
     let l = 30
   }
-  shape {
-    form "Ring" = [[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]]
+  shape partdown 2 "Ring" {
+    sketch half on xz {
+      p = polygon([[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]])
+    }
+    body = revolve(half, axis: y)
   }
   dim {
     point A = [da/2, 0]

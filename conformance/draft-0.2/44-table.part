@@ -1,0 +1,23 @@
+// expect: ok
+// status: today
+// rule: a table takes its rows in order, also under when and each
+part "Table" {
+  param {
+    let d = 20
+    let da = 40
+    let l = 50
+  }
+  shape partdown 2 "Ring" {
+    sketch half on xz {
+      p = polygon([[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]])
+    }
+    body = revolve(half, axis: y)
+  }
+  dim {
+    extra auto
+    table marking "Marking|engraved on the rim"
+    row marking "D={da:g}"
+    row marking "d={d:g}" when d > 0
+    row marking "never" when d > 100
+  }
+}

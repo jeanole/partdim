@@ -1,0 +1,20 @@
+// expect: error
+// status: today
+// message: erst table marking
+part "Row without table" {
+  param {
+    let d = 20
+    let da = 40
+    let l = 50
+  }
+  shape partdown 2 "Ring" {
+    sketch half on xz {
+      p = polygon([[d/2, 0], [da/2, 0], [da/2, l], [d/2, l]])
+    }
+    body = revolve(half, axis: y)
+  }
+  dim {
+    row marking "D={da:g}"
+    table marking "Marking"
+  }
+}

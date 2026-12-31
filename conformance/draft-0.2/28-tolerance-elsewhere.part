@@ -2,8 +2,11 @@
 // status: today
 // message: das Maß „da“ misst etwas anderes als die Toleranz
 part "A dimension shares the tolerance's name but not its size" {
-  shape {
-    form "Stepped ring" = [[10, 0], [20, 0], [20, 30], [15, 30], [15, 50], [10, 50]]
+  shape partdown 2 "Stepped ring" {
+    sketch half on xz {
+      p = polygon([[10, 0], [20, 0], [20, 30], [15, 30], [15, 50], [10, 50]])
+    }
+    body = revolve(half, axis: y)
     point A = [20, 0]
     point B = [15, 50]
     tolerance da = size(A, plus: 0, minus: 0.1)

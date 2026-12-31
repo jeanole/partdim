@@ -39,8 +39,8 @@ A part text has these layers. Each knows only the ones before it.
 | Shape | `shape { … }` | values | a body, with its tolerances and what it is made from |
 | **PartDim** | `dim { … }` | values and body | an annotated 2D drawing |
 
-Rules that fill the inputs from tables stand behind the part (`rules { … }`, PartParam);
-PartDim never sees them.
+Checks that hold for every such part (`check { … }`) and the block behind the part that
+works out one part's inputs from tables (`build { … }`) are PartParam; PartDim never sees them.
 
 - PartDim never computes a new value and never changes the shape. A size that is
   missing belongs in `param`, an edge that is missing in `shape`.
@@ -89,7 +89,8 @@ item       = statement [ "on" sheet ] [ "when" expr ]
            | "each" name "in" expr "{" { item } "}"
            | "when" expr "{" { item } "}" ;
 sheet      = "werkstatt" | "kunde" ;                 (* workshop, customer *)
-statement  = short | dim | point | view | mark | finish | flow | cross | note | extra ;
+statement  = short | dim | point | view | mark | finish | flow | cross | note
+           | table | row | extra ;
 
 short      = "dim" [ "dia" | "hole" ] name { "," name } [ "ref" ] [ "in" name ] ;
 dim        = "dim" name ":" measure [ side ] [ string ] [ "ref" ] [ "in" name ] ;
@@ -111,6 +112,8 @@ finish     = "finish" name "ra" expr [ string ] [ "in" name ] ;
 flow       = "flow" name "to" name ;
 cross      = "cross" ( "hidden" | "center" ) "at" expr "(" "dia" ":" expr ")" ;
 note       = "note" string [ "at" name [ "in" name ] ] ;
+table      = "table" name string ;                   (* "title|subtitle" *)
+row        = "row" name string ;                     (* its next line *)
 extra      = "extra" ( "auto" | "none" ) ;
 
 name       = letter { letter | digit | "_" } [ "#" ] ;
@@ -160,6 +163,12 @@ draws short ticks on a circle, e.g. where the flange's bolts sit. **`flow a to b
 the section so that the flow runs left to right and draws its arrow. **`cross`** adds a
 line across the axis. **`note "…"`** adds a line under the drawing, **`note "…" at A`** a
 text with a leader.
+
+**`table marking "Marking|engraved on the rim"`** puts a framed table under the drawing,
+**`row marking "DN {dn}"`** its next line; the notes move beside it. A row before its table,
+or a second table of the same name on one sheet, is an error. What the order says and the
+shape does not (material, tag, serial number) is the renderer's to provide; stutzi names it
+`auftrag.material`, `auftrag.tag_nr`, `auftrag.sn`, empty while unknown.
 
 **`on werkstatt`**, **`on kunde`** limits a statement to one sheet; without it, it holds for
 both. The same name may stand once per sheet.
@@ -235,7 +244,7 @@ today are quoted as they are.
 
 | Id | Rule | Checked | Message |
 |---|---|---|---|
-| D01 | A dimension named like a value measures that value (±0.01, more at an angle with very short legs) | yes | `das Maß „l“ misst 29, der Wert ist 30` |
+| D01 | A dimension named like a value measures that value (±0.01, more at an angle with very short legs); a value that is no finite number, such as the text `"30"`, is an error | yes | `das Maß „l“ misst 29, der Wert ist 30` |
 | D02 | Every point or frame used exists | yes, active statements only | `kein Punkt „Q“ und kein Rahmen der Form` |
 | D03 | Every statement matches the grammar | yes | `… ist nicht zu lesen` |
 | D04 | `dim` holds only PartDim statements | yes | `„let“ gehört in den Block param { … }` |
@@ -289,14 +298,14 @@ draft; verify every line against the current text before a release.
 
 ## 10. Not covered
 
-Parts that are not turned, hexagons, edge fillets at a hole, tables on the sheet, weld and
+Parts that are not turned, hexagons, edge fillets at a hole, weld and
 form-tolerance symbols, sections along another plane, `radius` as a named measure of an
 arc (the automatic one exists), a third kind of cross hole that falls on the other two in
 the section, and assemblies.
 
 ## 11. Conformance
 
-`conformance/draft-0.2/*.part` are complete part texts. The comment lines at the top say what must
+`conformance/*.part` are complete part texts. The comment lines at the top say what must
 happen:
 
 ```
@@ -307,6 +316,7 @@ happen:
 // today: accepted | rejected | crash <type>     (only for proposed)
 ```
 
-The runner is the host's own: `run.py` leaves these cases out. For a proposed case it verifies that the interpreter still behaves as `today` says;
+`check.py <interpreter directory>` runs them all; `--no-body` leaves out the cases that need
+one. For a proposed case it verifies that the interpreter still behaves as `today` says;
 when the rule is implemented the case fails there and its header is changed to
 `status: today`.
