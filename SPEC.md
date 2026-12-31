@@ -209,7 +209,7 @@ says whether the interpreter does so now. Messages of today are quoted as they a
 
 | Id | Rule | Checked | Message |
 |---|---|---|---|
-| D01 | A dimension named like a value measures that value (±0.01, more at an angle with very short legs); a value that is no finite number, such as the text `"30"`, is an error | yes | `das Maß „l“ misst 29, der Wert ist 30` |
+| D01 | A dimension named like a value, ignoring case, measures that value (a part with both `d` and `D` is matched by exact spelling; ±0.01, more at an angle with very short legs); a value that is no finite number, such as the text `"30"`, is an error | yes | `das Maß „l“ misst 29, der Wert ist 30` |
 | D02 | Every point used is declared above | yes, active statements only | `kein Punkt „Q“` |
 | D03 | Every statement matches the grammar | yes | `„dim l: A to B left“ ist nicht zu lesen` |
 | D04 | The file holds only PartDim statements | yes | `„let“ ist keine Anweisung von PartDim` |

@@ -117,7 +117,7 @@ def main(argv=None) -> int:
     for m in sheet.masse:
         printed = " ".join(filter(None, (tolerance(m.get("toleranz")),
                                          m["text"].replace("%%c", "Ø"))))
-        print(f"{m['name']:<12}{KIND[m['art']]:<10}{m['wert']:>10g}  "
+        print(f"{m['name']:<12}{KIND[m['art']]:<10}{m['wert']:>10.10g}  "
               f"{m['seite']:<6} {printed}".rstrip())
     for line in sheet.hinweis:
         print("note:", line.replace("%%c", "Ø"))

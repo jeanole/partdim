@@ -56,6 +56,18 @@ def anweisung(b, wort: str, rest: str) -> None:
         b.hinweis.append(einsetzen(m[1], w))
 
 
+def _namens(name: str, namen) -> str | None:
+    """Wie ``name`` in ``namen`` geschrieben ist. Groß und klein gilt gleich;
+    wo es beide gibt, zählt die genaue Schreibweise."""
+    if name in namen:
+        return name
+    gleich = [n for n in namen if n.lower() == name.lower()]
+    if len(gleich) > 1:
+        raise TextFehler(f"„{name}“ kann {' oder '.join(gleich)} heißen: "
+                         "genau so schreiben wie im Teil")
+    return gleich[0] if gleich else None
+
+
 def _mass(b, m) -> dict:
     """Ein Maß aus seinen Punkten gemessen. Heißt es wie ein Wert des
     Textes, muss es ihn auch messen -- sonst steht ein Punkt falsch."""
@@ -90,15 +102,16 @@ def _mass(b, m) -> dict:
     if ecke:
         spiel = max(spiel, math.degrees(0.002 / max(
             min(math.dist(o, u), math.dist(o, v)), 0.002)))
-    if name in b.werte:
-        soll = b.werte[name]
+    wert = _namens(name, b.werte)
+    if wert is not None:
+        soll = b.werte[wert]
         if isinstance(soll, bool) or not isinstance(soll, (int, float)) \
                 or not abs(soll) <= MAX_ZAHL:       # auch nicht nan
-            raise TextFehler(f"das Maß „{name}“ misst {out['wert']:g}, der "
+            raise TextFehler(f"das Maß „{name}“ misst {out['wert']:.10g}, der "
                              f"Wert {str(soll)[:40]!r} ist keine Zahl")
         if abs(soll - out["wert"]) > spiel:
-            raise TextFehler(f"das Maß „{name}“ misst {out['wert']:g}, der "
-                             f"Wert ist {soll:g}")
+            raise TextFehler(f"das Maß „{name}“ misst {out['wert']:.10g}, der "
+                             f"Wert ist {soll:.10g}")
     return {"name": name, "text": einsetzen(text, b.werte) if text else "",
             **out}
 
@@ -145,11 +158,13 @@ def lesen(quelle: str, werte: dict | None = None, punkte: dict | None = None,
         except TextFehler as e:
             raise TextFehler(f"Zeile {nr}: {e}") from None
     _toleranzen(b, toleranzen or {})
+    ungelesen = getattr(b.werte, "ungelesen", {})
     for m in b.masse:
-        if m["name"] in getattr(b.werte, "ungelesen", ()):
+        if _namens(m["name"], b.werte) is None and (
+                n := _namens(m["name"], ungelesen)):
             b.warnungen.append(
                 f"das Maß „{m['name']}“ ist nicht geprüft: der Wert ließ "
-                f"sich nicht lesen ({b.werte.ungelesen[m['name']]})")
+                f"sich nicht lesen ({ungelesen[n]})")
     return b
 
 
@@ -161,8 +176,11 @@ def _toleranzen(b: Blatt, toleranzen: dict) -> None:
         if not _ist_toleranz(t):
             raise TeilFehler(f"die Toleranz „{name}“ ist weder eine Passung "
                              "noch ein Paar aus plus und minus")
-        if name.lower() in masse:
-            masse[name.lower()]["toleranz"] = dict(t)
+        m = masse.get(name.lower())
+        # neben „d“ kann es „D“ geben: dessen Maß trägt nicht die von „d“
+        if m and (m["name"] == name or m["name"] not in toleranzen and not (
+                m["name"] in b.werte and name in b.werte)):
+            m["toleranz"] = dict(t)
         else:
             b.warnungen.append(f"die Toleranz „{name}“ steht in keiner "
                                "Zeichnung: kein Maß heißt so")

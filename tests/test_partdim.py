@@ -49,6 +49,37 @@ def test_a_name_must_measure_its_value():
         partdim.lesen(BUSH.replace("dim da: dia B", "dim da: dia A"), NUMBERS)
 
 
+def test_a_name_is_the_same_in_either_case():
+    text = "partdim 0.1\npoint A = [5, 0]\npoint B = [5, 30]\n"
+    with pytest.raises(TextFehler, match="„L“ misst 30, der Wert ist 31"):
+        partdim.lesen(text + "dim L: A to B below", {"l": 31})
+    assert partdim.lesen(text + "dim L: A to B below", {"l": 30}).masse
+    both = {"d": 8, "D": 10}
+    b = partdim.lesen(text + "dim D: dia A left", both,
+                      toleranzen={"d": {"fit": "H7"}})
+    assert "toleranz" not in b.masse[0] and "„d“" in b.warnungen[0]
+    with pytest.raises(TextFehler, match="misst 10, der Wert ist 8"):
+        partdim.lesen(text + "dim d: dia A left", both)
+    with pytest.raises(TextFehler, match="da oder dA"):
+        partdim.lesen(text + "dim DA: dia A left", {"da": 10, "dA": 8})
+
+
+def test_a_binding_that_was_not_read_warns_in_either_case():
+    v = values('partdown 2\npart "P" {\nlet l = [1, 2]\n}\n')[0]
+    b = partdim.lesen("partdim 0.1\npoint A = [5, 0]\npoint B = [5, 30]\n"
+                      "dim L: A to B below", v)
+    assert len(b.warnungen) == 1 and "nicht geprüft" in b.warnungen[0]
+
+
+def test_the_list_does_not_round_a_long_size(tmp_path, capsys):
+    (tmp_path / "x.dim").write_text(
+        "partdim 0.1\npoint A = [5, 0]\npoint B = [5, l]\n"
+        "dim l: A to B below")
+    (tmp_path / "x.json").write_text('{"values": {"l": 1234.5678}}')
+    assert partdim_cli.main([str(tmp_path / "x.dim")]) == 0
+    assert "1234.5678" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("value", [
     float("nan"), float("inf"), "30", "", True, None, [30], 10**400])
 def test_a_dimension_cannot_measure_what_is_no_number(value):

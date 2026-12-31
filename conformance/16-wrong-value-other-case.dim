@@ -1,0 +1,12 @@
+// expect: error D01
+// status: today
+// message: das Maß „L“ misst 29, der Wert ist 30
+// part: ring.part
+partdim 0.1
+
+point A = [da/2, 0]
+point B = [da/2, l - 1]
+point I = [d/2, l]
+dim L: A to B below
+dim da: dia B right
+dim d: dia I left
