@@ -35,10 +35,10 @@ The part itself is a file beside it, here an ordinary Partdown one,
 H7 on the bore comes from there, too.
 
 PartDim is a language beside Partdown 2 and 3, in a file beside the part; nothing of it goes into
-the `.part` file. What Partdown can say stays in the part and is taken from there: inputs,
-units, tolerances, the material, the thread of a hole. It adds what Partdown has no words for, the points, dimensions, lines, notes and
-tables of a drawing
-([who says what](SPEC.md#11-what-partdown-says-already)).
+the `.part` file. What Partdown can say stays in the part and is taken from there: inputs, units,
+tolerances, the material, the thread of a hole. It adds what Partdown has no words for, the
+points, dimensions, lines, notes and tables of a drawing ([who says
+what](SPEC.md#11-what-partdown-says-already)).
 
 [Reference](docs/reference.md) · [Card for agents](docs/cheatsheet.md) ·
 [Specification](SPEC.md) · [Open questions](docs/open-questions.md)
@@ -93,9 +93,10 @@ print letters, and one drawing serves every size ([`family.dim`](examples/family
 
 ![A flange with letters at its dimensions, a table of three sizes and a parts list](docs/img/family.svg)
 
-The dimensions, their texts and all that stands in the tables come from PartDim. **PartDim does not check what stands in
-a table**: a number in a row may belong to no real size, and a parts list may lack a part. Values in
-`{}` follow the part; what is typed does not. Where the tables go and how they look is up to the program that draws; here that was a small script for this picture.
+The dimensions, their texts and all that stands in the tables come from PartDim. **PartDim does
+not check what stands in a table**: a number in a row may belong to no real size, and a parts list
+may lack a part. Values in `{}` follow the part; what is typed does not. Where the tables go and
+how they look is up to the program that draws; here that was a small script for this picture.
 
 PartDim's checks serve that purpose: a named dimension has to fit the part. Whether the drawing is
 complete is not its job but the author's. The line `open` in the list above names sizes no dimension
