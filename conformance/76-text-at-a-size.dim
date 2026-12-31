@@ -1,0 +1,11 @@
+// expect: ok
+// rule: a text may stand behind one size looked up on the shape
+// part: flange.json
+// shows: da | diameter | 80 | ⌀80.0 ground
+// shows: l | length | 40 | 40.0 finished
+// shows: dk | hole | 9 | 6x ⌀9.0 for M10
+partdim 0.2
+
+dim dia da "%%c<> ground"
+dim l "<> finished"
+dim dia dk "6x %%c<> for M10"

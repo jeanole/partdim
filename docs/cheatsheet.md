@@ -43,7 +43,7 @@ dim NAME: angle P from Q to R                angle at P, at most 180
 dim NAME: angle FRAME to FRAME               around the axis; also up down left right
 dim NAME: angles around tap_# [from up]      once around, hole to hole
 dim NAME: chamfer P                          1.0x45°
-  … "text <>"  ref  in Z                     printed text, (auxiliary), in a detail
+  … "%%c<> text"  ref  in Z                   printed text, (auxiliary), in a detail
 extra auto | extra none                      add what is still open, or not
 view Z = detail(at: P, dia: 8)               enlarged circle
 finish P ra 3.2 ["text"] [in Z]              surface symbol

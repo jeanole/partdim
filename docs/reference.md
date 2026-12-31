@@ -134,7 +134,8 @@ dim d: dia I left
 **Chamfers.** `dim c: chamfer A` prints `1.0x45°` for the bevelled edge at A. It needs the profile.
 
 **Text in place of the number.** A string after a dimension is printed instead of the number; `<>`
-in it stands for the number, as in `"<> clear"`. Without `<>` it is meant for designations:
+in it stands for the number, as in `"<> clear"`. ⌀ and a count are written along:
+`"%%c<> ground"`. A size looked up by its value takes one, too: `dim dia da "%%c<> ground"`. Without `<>` it is meant for designations:
 
 ```partdim
 partdim 0.2

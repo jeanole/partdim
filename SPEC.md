@@ -4,8 +4,8 @@ PartDim is a small text language that says *what* the drawing of a turned part s
 which sizes, holes, notes and tables. It does not say where a dimension line goes; the
 program that draws decides that.
 
-Its task is to bring the dimensions the text names onto the drawing, exactly those and at the
-right place. The rules of [section 8](#8-rules) serve that. Whether a drawing is complete is the
+Its task is to bring what the text names onto the drawing, exactly that and at the right place:
+dimensions, and what is to be said beside them, at a diameter, a hole or a face. The rules of [section 8](#8-rules) serve that. Whether a drawing is complete is the
 author's to decide, not PartDim's.
 
 This page defines the language. What the tool in this repository does not do is said
@@ -126,7 +126,8 @@ sheet      = "workshop" | "customer" ;
 statement  = short | dim | point | view | mark | finish | flow | cross | note
            | table | row | extra ;
 
-short      = "dim" [ "dia" | "hole" ] ref { "," ref } [ "ref" ] [ "in" name ] ;
+short      = "dim" ( [ "dia" | "hole" ] ref { "," ref } | [ "dia" ] ref string )
+             [ "ref" ] [ "in" name ] ;
 dim        = "dim" ref ":" measure [ string ] [ "ref" ] [ "in" name ] ;
 measure    = ref "to" ref [ "above" | "below" | "left" | "right" ]
            | "dia" ref [ "left" | "right" ]
@@ -224,7 +225,8 @@ where the first one lies, unless one of them lies there.
 **`dim n: chamfer A`** is the bevelled edge at A, printed `1.0x45°`: its length along the axis
 and the angle to the axis.
 
-**A string after a measure** is printed in place of the number. `<>` in it stands for the
+**A string after a measure**, or after one size as in `dim dia d "%%c<> ground"`, is printed in
+place of the number, of ⌀ and of the count of equal holes. `<>` in it stands for the
 number.
 
 **`ref`** marks an auxiliary dimension. It is printed in parentheses.

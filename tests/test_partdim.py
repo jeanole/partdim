@@ -462,6 +462,13 @@ def test_partup_accepts_every_partdown_block_in_the_pages(tmp_path):
             assert r.returncode == 0, f"{page.name}: {r.stderr}"
 
 
+@pytest.mark.parametrize("text", ['dia da, d "<> x"', 'hole bolt_1 "<> x"'])
+def test_a_text_belongs_to_one_size(text):
+    data, _ = partdim_cli.read_part(EXAMPLES / "flange.json")
+    with pytest.raises(TextError, match="belongs to one size.*D03"):
+        partdim.read(f"partdim 0.2\ndim {text}", **data)
+
+
 # -------------------------------------------------- the shape from PartUp
 
 

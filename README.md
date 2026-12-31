@@ -42,8 +42,18 @@ dimensions, lines, notes and tables of a drawing
 
 ## What it is for
 
-PartDim brings the dimensions its text names onto the drawing of the part, exactly those and at the
-right place. What it checks serves that: a named dimension has to fit the part. Whether the drawing
+PartDim brings what its text names onto the drawing of the part, exactly that and at the right
+place. That is dimensions, and further information the part does not hold: a word at an outside
+diameter, a note at a hole, one more dimension.
+
+```text
+dim dia da "%%c<> ground"                 ⌀120.0 ground
+dim dia dk "{n}x %%c<> for M10"           6x ⌀11.0 for M10
+note "deburr" at B                        a note with a leader to the point B
+dim rest: B to R right                    one more dimension, from B to R
+```
+
+What it checks serves that: a named dimension has to fit the part. Whether the drawing
 is complete is not its job but the author's. `open` is a hint and no promise: it does not list,
 for example, the depth or the countersink of a hole. `extra auto` adds dimensions only where the
 text asks for it.
@@ -143,8 +153,8 @@ drawing.warnings     # what is not wrong, but worth a look
 Version 0.2, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 58 cases; `run.py` meets
-  55 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 59 cases; `run.py` meets
+  56 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from

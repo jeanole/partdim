@@ -88,8 +88,8 @@ MEASURES = {
     "distance": rf"({NAME}) to ({NAME})",
 }
 BEHIND = r'(?: (above|below|left|right))?(?: "([^"]*)")?'
-# only names, looked up on the shape
-SHORT = rf"(?:(dia|hole) )?({NAME}(?:, *{NAME})*)"
+# only names, looked up on the shape, one of them perhaps with a text
+SHORT = rf'(?:(dia|hole) )?({NAME}(?:, *{NAME})*)(?: "([^"]*)")?'
 
 # the statements of 0.1, all there were
 FIRST = {
@@ -296,9 +296,14 @@ def _dim(d, rest: str, applies: bool, sheet, detail) -> None:
     if ref:
         rest = rest[:-4]
     if m := re.fullmatch(SHORT, rest):
+        if m[3] is not None and (m[1] == "hole" or "," in m[2]):
+            raise TextError(f'"dim {rest}" cannot be read: a text belongs to '
+                            "one size, dim l or dim dia d")
         if applies:
+            text = fill(m[3], d.values) if m[3] else ""
             for name in (n.strip() for n in m[2].split(",")):
-                _enter(d, _short(d, m[1], name), sheet, ref, detail)
+                _enter(d, [{**x, "text": text} for x in _short(
+                    d, m[1], name)], sheet, ref, detail)
         return
     for sort, pattern in MEASURES.items():
         if m := re.fullmatch(rf"({NAME}): {pattern}{BEHIND}", rest):
