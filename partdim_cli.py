@@ -13,12 +13,15 @@ import sys
 import partdim
 import partdim_partdown
 import partdim_partup
+import partdim_views
 from partdim_expr import MAX_NUMBER, PartError, Values, statements
 
 KEYS = ("values", "points", "frames", "profile", "holes", "threads",
         "tolerances", "unread")
 RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
+VIEWS = ("sheet", "front", "views", "dimensions", "axes", "lines", "notes",
+         "letterings", "finishes", "tables", "flow", "warnings")
 OPEN = {"z": "z = {:.10g}", "hole": "hole diameter {:.10g}",
         "position": "position of a hole {:.10g}", "around": "angle {:.10g}°",
         "hole_depth": "depth of a hole {:.10g}",
@@ -167,6 +170,94 @@ def tolerance(t: dict | None) -> str:
     return f"{t['plus']:+g}/{0 - t['minus']:+g}"
 
 
+def is_views(text: str) -> bool:
+    """Is it a text of version 0.3?"""
+    return next((line for _nr, line in statements(text)), "") == "partdim 0.3"
+
+
+def read_views(sheet, part=None, overrides=None, shape=True,
+               on="workshop") -> partdim_views.Sheet:
+    """The 0.3 text in the file ``sheet`` with the numbers of its part, for
+    the sheet ``on``."""
+    sheet = pathlib.Path(sheet)
+    text = _text(sheet)
+    part = pathlib.Path(part) if part else part_of(sheet)
+    data, warnings = read_part(part, overrides)
+    # only "hole" asks for the shape of the part
+    asks = re.search(r":\s*hole\b", re.sub(r'//.*|"[^"]*"', "", text))
+    if shape and part.suffix != ".json" and asks:
+        inputs = {n: v for n, v in (overrides or {}).items()
+                  if n not in data["values"].lets}
+        try:
+            data |= partdim_partup.form(part, inputs)
+            if "profile" in data:
+                wanted = [n for n in partdim_partup.features(part)
+                          if re.search(rf"\b{n}(?:_\d+)?\b", text)]
+                named, unknown = partdim_partup.names(
+                    part, {k: data[k] for k in ("profile", "holes")}, wanted,
+                    {n: v["thread"] for n, v in data["values"].items()
+                     if isinstance(v, dict)}, inputs)
+                data |= named
+                warnings += [f'the holes of "{n}" are not known: {why}'
+                             for n, why in unknown.items()]
+        except partdim_partup.NoShape as e:
+            warnings.append(f"no shape from {part.name}: {e}")
+    try:
+        out = views_of(text, data, on)
+    except PartError as e:
+        if e.rule in ("D03", "D04"):    # or a later release knows it
+            e.message += f"; this is PartDim {partdim.RELEASE}"
+        raise
+    out.warnings[:0] = warnings
+    return out
+
+
+def views_of(text: str, data: dict, on: str) -> partdim_views.Sheet:
+    """A 0.3 text with the data of :func:`read_part`."""
+    return partdim_views.read(
+        text, data.get("values", {}), data.get("frames"), on,
+        data.get("tolerances"), {k: data[k] for k in (
+            "profile", "holes", "threads", "unread", "cylinders")
+            if k in data}, data.get("points"))
+
+
+def _views(d: partdim_views.Sheet):
+    """The lines the command prints for a text of version 0.3."""
+    def plain(text):
+        for a, b in (("%%c", "⌀"), ("%%d", "°"), ("%%p", "±")):
+            text = text.replace(a, b)
+        return text
+
+    def at(p):
+        return "[" + ", ".join(f"{round(c, 4) + 0.0:.10g}" for c in p) + "]"
+
+    for v in d.views:
+        if v["kind"] == "detail":
+            what = f"of {v['of']} at {at(v['at'])} ⌀{v['dia']:.10g}"
+        else:
+            what = "from " + at(v["from"])
+        yield f"view: {v['name']}  {v['kind']} {what}"
+    for m in d.dimensions:
+        printed = " ".join(filter(None, (m["printed"],
+                                         tolerance(m["tolerance"]))))
+        yield (f"{m['name']:<14}{m['kind']:<13}{round(m['value'], 6):>8.10g}"
+               f"  {printed}  in {m['view']}")
+    for f in d.finishes:
+        yield (f"finish: Ra {f['ra']} {plain(f['text'])}".rstrip()
+               + f"  at {at(f['at'])}  in {f['view']}")
+    for t in d.letterings:
+        yield (f"lettering: {plain(t['text'])}, {t['height']:.10g} high  "
+               f"at {at(t['at'])}  in {t['view']}")
+    for t in d.tables:
+        yield f"table: {t['name']}  " + " | ".join(map(plain, t["head"]))
+        for r in [t["columns"], *t["rows"]]:
+            if r:
+                yield "       " + " | ".join(map(plain, r))
+    for n in d.notes:
+        yield f"note: {plain(n['text'])}" + (
+            f"  at {at(n['at'])}  in {n['view']}" if n["at"] else "")
+
+
 def _table(drawing: partdim.Drawing):
     """The lines the command prints."""
     def where(x):
@@ -243,21 +334,26 @@ def main(argv=None) -> int:
                     help="only the numbers of a .part, without PartUp")
     ap.add_argument("--json", action="store_true",
                     help="everything as data (SPEC.md, section 6)")
+    ap.add_argument("--sheet", choices=partdim.SHEETS, default="workshop",
+                    help="which sheet of a 0.3 text; one of 0.2 lists both")
     a = ap.parse_args(argv)
     if bad := [s for s in a.set if "=" not in s]:
         ap.error(f"--set needs NAME=VALUE, not {bad[0]!r}")
     given = {n: _number(v) for n, v in (s.split("=", 1) for s in a.set)}
     try:
-        drawing = read(a.file, a.part, given, not a.no_shape)
+        views = is_views(_text(pathlib.Path(a.file)))
+        drawing = (read_views(a.file, a.part, given, not a.no_shape, a.sheet)
+                   if views else read(a.file, a.part, given, not a.no_shape))
     except (OSError, UnicodeDecodeError, PartError) as e:
         print(e, file=sys.stderr)
         return 1
     if a.json:
-        print(json.dumps({k: getattr(drawing, k) for k in RESULT},
+        print(json.dumps({k: getattr(drawing, k)
+                          for k in (VIEWS if views else RESULT)},
                          ensure_ascii=False))
         return 0
     try:
-        for line in _table(drawing):
+        for line in (_views if views else _table)(drawing):
             print(line, flush=True)
     except BrokenPipeError:             # the reader, such as head, is done
         os.dup2(os.open(os.devnull, os.O_WRONLY), 1)

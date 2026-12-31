@@ -27,7 +27,7 @@ __all__ = ["Drawing", "EQUAL", "Frame", "Group", "Hole", "MESSAGES", "Message",
            "TextError", "VERSIONS", "centre", "decimals", "lookup", "on_sheet", "read",
            "say"]
 
-RELEASE = "0.2.5"           # of these modules, as in pyproject.toml
+RELEASE = "0.3.0"           # of these modules, as in pyproject.toml
 VERSIONS = ("0.1", "0.2")   # of the language, named in the first line
 SHEETS = ("workshop", "customer")
 UP = {"right": 0.0, "up": 90.0, "left": 180.0, "down": 270.0}
@@ -609,12 +609,14 @@ def _diameters(s: Shape, dia: float) -> list:
 
 
 def _lengths(s: Shape, value: float) -> list:
-    """The distances of this value between two plane faces; several that do
-    not overlap (the depth on either side) all stand there."""
-    work(len(s.planes) ** 2 / 20)
+    """The distances of this value between two plane faces, or the crown of
+    a dome; several that do not overlap (the depth on either side) all stand
+    there."""
+    levels = [z for z, *_ in s.planes] + s.crowns
+    work(len(levels) ** 2 / 20)
     pairs = {}
-    for a, *_ in s.planes:
-        for b, *_ in s.planes:
+    for a in levels:
+        for b in levels:
             if abs(b - a - value) < EQUAL:
                 pairs.setdefault((round(a, 3), round(b, 3)), (a, b))
     out = []

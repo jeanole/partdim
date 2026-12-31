@@ -1,0 +1,169 @@
+"""Version 0.3: views, and what each of them shows (SPEC-0.3.md)."""
+import json
+import pathlib
+
+import pytest
+
+import partdim
+import partdim_cli
+import partdim_partup
+import partdim_views as views
+from partdim import PartError, TextError
+
+VIEWS = pathlib.Path(__file__).parent.parent / "examples" / "views"
+HEAD = ("view F = look(from: front)\npoint A = [0, 0, 0]\n"
+        "point B = [30, 0, 40]\n")
+
+
+def read(text, frames=None, **values):
+    return views.read("partdim 0.3\n" + text, values, frames)
+
+
+def cameras(head=""):
+    d = read(head + "\n".join(f"view {s} = look(from: {s})"
+                              for s in views.SIX_VIEWS))
+    return {v["name"]: (v["from"], v["up"]) for v in d.views}
+
+
+def test_the_six_views_are_partdowns():
+    found = cameras()
+    assert found == {
+        "front": ((0, -1, 0), (0, 0, 1)), "back": ((0, 1, 0), (0, 0, 1)),
+        "left": ((-1, 0, 0), (0, 0, 1)), "right": ((1, 0, 0), (0, 0, 1)),
+        "top": ((0, 0, 1), (0, 1, 0)), "bottom": ((0, 0, -1), (0, -1, 0))}
+    for name, (start, up) in found.items():
+        assert views.default_up(start) == up, name
+
+
+def test_a_part_may_state_another_front():
+    found = cameras("front from left up y\n")
+    assert found["front"] == ((-1, 0, 0), (0, 1, 0))
+    assert found["right"] == ((0, 0, 1), (0, 1, 0))
+    assert views.front_of(read("front up x")) == ((0, -1, 0), (1, 0, 0))
+    assert views.front_of(read("")) == views.FRONT
+
+
+@pytest.mark.parametrize("text, rule", [
+    ("front up y", "D23"), ("front from [0, 0, 0]", "D23"),
+    ("front from top\nfront from right", "D06"),
+    ("view S = look(from: left, up: x)", "D23"),
+    ("view S = look(from: left, up: y, up: z)", "D03"),
+    ("view S = detail(at: A, d: 5)", "D02"),
+    (HEAD + "view S = detail(at: A, d: 0)", "D23"),
+    (HEAD + "view S = section(from: top, mark: X)", "D02"),
+    (HEAD + "dim l: A to B in X", "D02"),
+    (HEAD + "dim l: A to B in F\ndim L: A to B in F", "D06"),
+    (HEAD + "dim r: radius B about A in F\nextra auto", "D04"),
+    (HEAD + 'dim l: A to B "<> %%p0.1" in F', "D29"),
+    (HEAD + "point C = [1, 2, 3] on yz", "D23"),
+    (HEAD + "dim h: hole bolt in F", "D02"),
+    ("frame g = place(origin: [0, 0, 0], z: x, x: x)", "D23")])
+def test_what_is_refused(text, rule):
+    with pytest.raises(PartError) as e:
+        read(text)
+    assert e.value.rule == rule and e.value.line
+
+
+def test_only_a_file_of_its_version():
+    for text in ("", "partdim 0.2\n"):
+        with pytest.raises(TextError) as e:
+            views.read(text, {})
+        assert e.value.code == "header_views"
+    with pytest.raises(TextError, match="partdim_views"):
+        partdim.read("partdim 0.3\n")
+
+
+def test_a_message_names_the_line_of_the_dimension():
+    with pytest.raises(PartError) as e:
+        read(HEAD + "// here\ndim l: A to B in F\npoint C = [1, 1]", l=51)
+    assert (e.value.code, e.value.line) == ("differs", 6)
+
+
+def test_a_frame_is_placed_as_in_partdown():
+    d = read("point O = [1, 0, 0]\n"
+             "frame f = place(origin: O, z: [2, 0, 0], x: [1, 1, 0])\n"
+             "point A = [5, 2] on f\n"
+             "point B = [5, 2] on place(origin: [0, 0, 1], z: z)\n"
+             "view S = look(from: f)")
+    assert d.points["A"] == pytest.approx((1, 5, 2))
+    assert d.points["B"] == pytest.approx((5, 2, 1))
+    assert d.views[0]["from"] == (1, 0, 0)
+
+
+def test_the_frames_of_the_part_are_checked_and_kept():
+    frames = {"bore": {"origin": [0, 0, 5], "axis": [0, 2, 0]}}
+    d = read("point A = [1, 2] on bore", frames)
+    assert frames["bore"] == {"origin": [0, 0, 5], "axis": [0, 2, 0]}
+    assert d.points["A"] == pytest.approx((1, 0, 3))
+    d = read("point A = [1, 2] on bore",
+             {"bore": {"origin": [0, 0, 5], "axis": [0, 1, 0],
+                       "x": [0, 0, 3]}})
+    assert d.points["A"] == pytest.approx((2, 0, 6))
+    for bad in ({"origin": [0, 0]}, {"origin": [0, 0, 0], "axis": [0, 0, 0]},
+                {"origin": [0, 0, 0], "axis": [0, 0, 1], "x": "z"}, 5):
+        with pytest.raises(PartError, match="D24"):
+            read("", {"bore": bad})
+
+
+def test_the_camera_says_where_a_point_lies():
+    d = read(HEAD + "view Z = detail(of: F, at: B, d: 5)")
+    for v in d.views:                   # a detail looks as what it enlarges
+        assert views.camera(d, v).flat((30, 7, 40)) == (30, 40)
+
+
+def test_sides_radii_and_brackets():
+    d = read(HEAD + "point C = [30, 9, 40]\ndim a: A to B below in F\n"
+             "dim c: A to B in F\ndim r: radius B about A ref in F\n"
+             "dim t: A to C true in F")
+    assert [m["printed"] for m in d.dimensions] == [
+        "30.0", "50.0", "(R50.0)", "50.8"]
+
+
+def test_a_dimension_of_the_other_sheet_shows_its_tolerance_there():
+    text = "partdim 0.3\n" + HEAD + "dim l: A to B in F on customer"
+    fit = {"l": {"plus": 0.1, "minus": 0}}
+    for sheet, count in (("workshop", 0), ("customer", 1)):
+        d = views.read(text, {}, sheet=sheet, tolerances=fit)
+        assert len(d.dimensions) == count and not d.warnings
+    d = views.read("partdim 0.3", {}, tolerances=fit)
+    assert [w.code for w in d.warnings] == ["unshown"]
+
+
+def test_holes_of_a_part_that_does_not_turn():
+    def face(x, long=8):
+        return {"axis": [0, 0, 1], "center_mm": [x, 0, 4], "radius_mm": 4.5,
+                "axial_span_mm": [0, long], "sense": "concave"}
+    text = ("partdim 0.3\nview T = look(from: top)\n"
+            "frame h = place(origin: [20, 0, 0], z: z)\ndim d: hole h in T")
+    d = views.read(text, {"d": 9}, form={
+        "cylinders": [face(20), face(-20), face(40, 5)]})
+    assert d.dimensions[0]["printed"] == "2x ⌀9.0"
+    with pytest.raises(PartError, match="no hole"):
+        views.read(text, {}, form={"cylinders": [face(40)]})
+
+
+def test_a_text_is_limited():
+    with pytest.raises(TextError, match="D22"):
+        read('each i in 1..150 {\nnote "a"\n}')
+    with pytest.raises(TextError, match="D22"):
+        read("\n".join(f"view V{i} = look(from: top)" for i in range(13)))
+
+
+@pytest.mark.parametrize("name, holes", [("bracket", True), ("bush", False)])
+def test_the_examples(name, holes, capsys):
+    if holes and not partdim_partup.program():
+        pytest.skip("PartUp is not installed")
+    file = str(VIEWS / f"{name}.dim")
+    assert partdim_cli.main([file]) == 0
+    out = capsys.readouterr()
+    assert "view: F  look from" in out.out and not out.err
+    if holes:
+        assert "2x ⌀9.0" in out.out
+    assert partdim_cli.main([file, "--json", "--sheet", "customer"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["sheet"] == "customer" and data["dimensions"][0]["value"]
+
+
+def test_the_examples_fit_another_size():
+    d = partdim_cli.read_views(VIEWS / "bush.dim", overrides={"l": 55.0})
+    assert d.dimensions[0]["printed"] == "55.0"

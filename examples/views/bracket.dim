@@ -1,0 +1,29 @@
+partdim 0.3
+
+// seen from the wall's back, from the left and from above
+view F = look(from: front)
+view L = look(from: left, beside: F)
+view T = look(from: top, under: F)
+
+point O = [-l/2, 0, 0]
+point R = [l/2, 0, 0]
+point H = [-l/2, 0, h]
+point B = [-l/2, b, 0]
+point S = [-l/2, b, s]
+
+dim l: O to R below in F
+dim h: O to H left in F
+dim b: O to B below in L
+dim s: B to S left in L
+
+// the hole in the wall, and those in the foot
+frame wall_hole = place(origin: [0, 0, hp], z: y)
+frame left_hole = place(origin: [-a/2, b - 15, 0], z: z)
+point right_hole = [a/2, b - 15, 0]
+dim dp: hole wall_hole in F
+dim hp: O to wall_hole right in F
+dim d: hole left_hole in T
+dim a: left_hole to right_hole above in T
+dim edge: left_hole to B left in T
+
+note "Break all edges"

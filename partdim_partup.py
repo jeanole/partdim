@@ -9,6 +9,7 @@ no shape, and :class:`NoShape` says why.
 from __future__ import annotations
 
 import concurrent.futures
+import itertools
 import json
 import math
 import os
@@ -23,6 +24,7 @@ from partdim_shape import inside, polygon
 
 SECONDS = 60                # for PartUp to build the part
 SAME = 1e-5                 # mm: points that are one
+MAX_CAPS = 6                # spheres that end on the axis, each on one side
 MAX_PLACES = 40             # tolerances looked for, each a run of PartUp
 # The tolerance of a size does not change the solid, and PartUp builds no part
 # that has deviations: it gets the text without any. Comments and strings come
@@ -51,6 +53,19 @@ def shape(part, overrides: dict | None = None) -> dict:
     if not exe:
         raise NoShape("PartUp is not installed (pip install partup)")
     return _form(_run(exe, part, overrides))
+
+
+def form(part, overrides: dict | None = None) -> dict:
+    """What version 0.3 reads a hole from: as :func:`shape`, or of a part
+    that does not turn about z its round faces, ``{"cylinders": …}``."""
+    exe = program()
+    if not exe:
+        raise NoShape("PartUp is not installed (pip install partup)")
+    data = _run(exe, part, overrides)
+    try:
+        return _form(data)
+    except NoShape:
+        return {"cylinders": data.get("cylinders", [])}
 
 
 def _form(data: dict) -> dict:
@@ -175,9 +190,14 @@ def _run(exe: str, part, overrides: dict | None, name=None, fit=None,
         if leave_out:
             text = _without_feature(text, leave_out)
         copy.write_text(text, encoding="utf-8")
-        return _ask(exe, [*(("survey",) if name else ("inspect", "--limit",
+        data = _ask(exe, [*(("survey",) if name else ("inspect", "--limit",
                                                       "0")), str(copy)],
                     overrides or {})
+        if not name and data.get("counts", {}).get("spheres"):
+            # PartUp only counts them: their edges tell what they are
+            data["edges"] = _ask(exe, ["inspect", "--edges", "--limit", "0",
+                                       str(copy)], overrides or {})["edges"]
+        return data
 
 
 def _without_sizes(text: str, name=None, fit=None) -> str:
@@ -255,17 +275,27 @@ def _ask(exe: str, what: list, overrides: dict) -> dict:
 
 def turned(data: dict, partial: bool = False) -> dict:
     """The half section and the holes along or across the axis, from the faces
-    ``partup inspect --json`` lists. A part with other faces too (a flat, a
+    ``partup inspect --json`` lists, and from ``edges`` where it has spheres. A part with other faces too (a flat, a
     handle, a hole that runs past the axis) is refused, or ``partial`` gives
     what turns, and with it ``unread``, how many faces that leaves out."""
     try:
-        return _turned(data, partial)
+        if partial or not data["counts"]["spheres"]:
+            return _turned(data, partial)
+        # a sphere with one edge is the cap on one side of it or on the
+        # other: the volume of the solid tells which
+        reason = None
+        for caps in _spheres(data):
+            try:
+                return _turned(data, partial, caps)
+            except NoShape as e:
+                reason = reason or e
+        raise reason
     except (KeyError, IndexError, TypeError, ValueError) as e:
         raise NoShape("this version of PartUp describes faces differently "
                       f"({type(e).__name__}: {e})") from None
 
 
-def _turned(data: dict, partial: bool) -> dict:
+def _turned(data: dict, partial: bool, spheres=None) -> dict:
     counts = data["counts"]
     if data["solids"] != 1:
         raise NoShape("the part is not one solid")
@@ -276,10 +306,11 @@ def _turned(data: dict, partial: bool) -> dict:
         if not partial:
             raise NoShape(reason)
         unread += faces
-    if other := counts["other"] + counts["spheres"]:
-        beyond("the part has a face that is no plane, cylinder, cone "
-               "or torus", other)
-    pieces, bored, crossing = set(), {}, {}
+    if other := counts["other"] + (counts["spheres"] if spheres is None
+                                   else 0):
+        beyond("the part has a face that is no plane, cylinder, cone, "
+               "sphere or torus", other)
+    pieces, bored, crossing = set(spheres or ()), {}, {}
     for sort in ("cylinders", "cones", "tori"):
         if len(data[sort]) != counts[sort]:
             raise NoShape("PartUp did not list every face")
@@ -537,6 +568,59 @@ def _piece(sort: str, f: dict) -> tuple:
     return p, q, middle
 
 
+def _spheres(data: dict):
+    """What the spherical faces are in the section, as :func:`_piece` gives
+    it: one list for each choice of the sides. PartUp lists no spheres, but
+    their edges with the normals there: at the radius r and the height z the
+    normal (n_r, n_z) gives R = r / |n_r| and the centre z -+ R n_z."""
+    known = {f["face_id"] for sort in ("cylinders", "cones", "tori")
+             for f in data[sort]} | {
+        i for p in data["planes"] for i in p["face_ids"]}
+    found = {}
+    if data["counts"]["other"]:
+        raise NoShape("the part has a face that is no plane, cylinder, cone, "
+                      "sphere or torus")
+    for e in data["edges"]:
+        for i, normal in zip(e["adjacent_face_ids"], e["adjacent_normals"]):
+            if i in known:
+                continue
+            x, y, z = e["midpoint_mm"]
+            r = math.hypot(x, y)
+            if e["curve_kind"] != "circle" or r < SAME or any(
+                    abs(math.hypot(*p[:2]) - r) > SAME
+                    or abs(p[2] - z) > SAME
+                    for p in (e["start_mm"], e["end_mm"])):
+                raise NoShape("the part has a spherical face that does not "
+                              "turn about the z axis")
+            out = (normal[0] * x + normal[1] * y) / r
+            if abs(out) < 1e-9 or abs(math.hypot(out, normal[2]) - 1) > 1e-6:
+                raise NoShape("the part has a spherical face whose centre is "
+                              "not on the z axis")
+            radius = r / abs(out)
+            middle = z - math.copysign(radius, out) * normal[2]
+            found.setdefault(i, []).append((r, z, radius, middle))
+    if len(found) != data["counts"]["spheres"]:
+        raise NoShape("the part has a spherical face without an edge")
+    sides = []
+    for ends in found.values():
+        _r, _z, radius, middle = ends[0]
+        if any(abs(e[2] - radius) > 1e-4 or abs(e[3] - middle) > 1e-4
+               for e in ends):
+            raise NoShape("the part has a spherical face whose centre is not "
+                          "on the z axis")
+        rings = sorted({(_clean(z), _clean(r)) for r, z, *_ in ends})
+        if len(rings) > 2:
+            raise NoShape("the part has a spherical face with holes in it")
+        poles = [[]] if len(rings) == 2 else sorted(
+            ([(_clean(middle + s * radius), 0.0)] for s in (1, -1)),
+            key=lambda p: abs(p[0][0] - rings[0][0]))   # the flat cap first
+        sides.append([(*((r, z) for z, r in sorted([*rings, *p])),
+                       (0.0, _clean(middle))) for p in poles])
+    if sum(len(s) > 1 for s in sides) > MAX_CAPS:
+        raise NoShape(f"the part has more than {MAX_CAPS} spherical caps")
+    return itertools.product(*sides)
+
+
 def _outline(pieces: set, planes: list) -> list:
     """The corners ``(r, z, bulge)`` in order. Round faces that end alone end
     at a plane face, or on the axis; there two and two belong together,
@@ -648,7 +732,8 @@ def _holes(faces: list, profile: list, across=()) -> list:
             runs.append([s])
     r = math.hypot(x, y)
     walls = []                          # where the material begins and ends
-    for (r0, z0, _b), (r1, z1, _c) in zip(profile, profile[1:] + profile[:1]):
+    corners = polygon(profile)
+    for (r0, z0), (r1, z1) in zip(corners, corners[1:] + corners[:1]):
         if min(r0, r1) <= r < max(r0, r1):
             walls.append(z0 + (r - r0) / (r1 - r0) * (z1 - z0))
     walls.sort()

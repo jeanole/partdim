@@ -1,0 +1,29 @@
+partdim 0.3
+front from left up y            // drawn lying, the axis across the sheet
+
+point O = [0, 0]                // [r, z] of the half section
+point P = [da/2, 0]
+point Q = [da/2, l]
+point I = [d/2, l]
+point G1 = [da/2, a]
+point G2 = [da/2, a + b]
+point N = [dn/2, a + b/2]
+point E1 = [0, l]
+point M = [da/2, l - 8]
+
+view F = look(from: front)
+view E = look(from: right, beside: F)
+view A = section(from: front, through: O, mark: E, under: F)
+
+axis O to E1
+
+dim l: P to Q below in F
+dim da: dia Q right in A
+dim d: dia I left in A
+
+view Z = detail(of: A, at: N, d: 12, scale: 5)
+dim a: P to G1 above in A
+dim b: G1 to G2 above in Z
+dim dn: dia N right in Z
+finish N ra 0.8 to 1.6 "ground" in Z
+lettering text("B 30", height: 3, at: M) in F

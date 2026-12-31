@@ -251,6 +251,10 @@ class Shape:
         self.planes = [
             (p[1], min(p[0], q[0]), max(p[0], q[0])) for p, q, b in self.edges
             if not b and abs(p[1] - q[1]) < SMALLEST]
+        # z where an arc meets the axis square to it: the crown of a dome
+        self.crowns = sorted({z for p, q, b in self.edges if b
+                              for r, z in (p, q) if r < SMALLEST and abs(
+                                  centre(p, q, b)[0][0]) < EQUAL})
         self.polygon = polygon(self.corners)
         self._bores = {}
         self.groups = self._groups()

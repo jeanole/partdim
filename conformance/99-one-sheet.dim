@@ -1,0 +1,13 @@
+// expect: ok
+// rule: a line stands on one sheet or on both
+// part: block.json
+// shows: l | length | 80 | 80.0 | customer
+// shows: h | length | 60 | 60.0 +0.2/+0
+// warnings: 1
+partdim 0.3
+point A = [0, 0, 0]
+point B = [80, 0, 0]
+point H = [0, 0, 60]
+view F = look(from: front)
+dim l: A to B below in F on customer
+dim h: A to H left in F

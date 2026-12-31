@@ -1,0 +1,6 @@
+{
+  "values": {"l": 80, "b": 50, "h": 60, "d": 9, "n": 2},
+  "points": {"R": [25, 10]},
+  "frames": {"bore": {"origin": [0, 0, 5], "axis": [0, 1, 0]}},
+  "tolerances": {"d": {"fit": "H7"}, "h": {"plus": 0.2, "minus": 0}}
+}

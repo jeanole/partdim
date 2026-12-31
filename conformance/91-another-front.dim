@@ -1,0 +1,16 @@
+// expect: ok
+// rule: the names are told from the front the text states
+// part: block.json
+// shows: h | length | 60 | 60.0 +0.2/+0
+// shows: b | length | 50 | 50.0
+// shows: l | length | 80 | 80.0
+// warnings: 1
+partdim 0.3
+front from left up y
+point A = [0, 0, 0]
+point S = [80, 50, 60]
+view F = look(from: front)
+view T = look(from: top)
+dim h: A to S below in F
+dim b: A to S left in F
+dim l: A to S left in T

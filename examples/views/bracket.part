@@ -1,0 +1,23 @@
+partdown 3
+part "Bracket" {
+  param l = 80 mm "Length"
+  param b = 50 mm "Width"
+  param h = 60 mm "Height"
+  param s = 8 mm "Thickness"
+  param a = 50 mm "Distance of the holes"
+  param d = 9 mm "Holes in the foot"
+  param dp = 20 mm "Hole in the wall"
+  param hp = 38 mm "Its height"
+
+  sketch angle on yz(-l/2) {
+    p = polygon([[0, 0], [b, 0], [b, s], [s, s], [s, h], [0, h]])
+  }
+  body = extrude(angle, l)
+  sketch holes_foot on xy(s) {
+    p = move(circle(d: d), by: [-a/2, b - 15])
+    q = move(circle(d: d), by: [a/2, b - 15])
+  }
+  sketch hole_wall on xz(0) { p = move(circle(d: dp), by: [0, hp]) }
+  foot = cut(holes_foot)
+  wall = cut(hole_wall)
+}

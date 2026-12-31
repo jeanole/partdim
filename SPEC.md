@@ -8,6 +8,9 @@ Its task is to bring what the text names onto the drawing, exactly that and at t
 dimensions, what is to be said beside them, at a diameter, a hole or a face, and tables. The rules of [section 8](#8-rules) serve that. Whether a drawing is complete is the
 author's to decide, not PartDim's.
 
+Views of one's own, sections, and parts that are not turned are the draft
+[PartDim 0.3](SPEC-0.3.md), a version of its own beside this one.
+
 This page defines the language. What the tool in this repository does not do is said
 where it matters and listed in [section 10](#10-not-implemented-not-covered).
 
@@ -120,12 +123,15 @@ refused. Masses are in grams.
 
 If PartUp is installed, the command has it build a `.part` file for a text of version 0.2 and takes
 `profile` and `holes` from the faces of the solid. That needs one solid of planes square to z and of
-cylinders, cones and tori: around z they are the section, beside z, hollow and along z, the holes. A
+cylinders, cones, tori and spheres: around z they are the section, beside z, hollow and along z, the holes. A
 hollow cylinder or cone whose axis meets z is a hole across or slanted, a plane square to it its
 bottom or a shoulder. The section less the holes has to have the volume of the solid; what holes
 across the axis take is summed up numerically and may differ by 0.2 %. Where the part has other faces too, they are
 counted as `unread` and what turns about z is taken without that comparison; a round face that runs less than
-60 % of the way around is one of them. If the faces around z do not join to a section, there is no shape (2.1), and a
+60 % of the way around is one of them. A sphere has its
+centre on the axis and runs all the way around; PartUp only counts spheres, so its radius and centre come from its
+edge and the normal there, and where it has one edge the volume says on which side of it the sphere lies. Spheres in a
+part with other faces are therefore not read. If the faces around z do not join to a section, there is no shape (2.1), and a
 warning gives the reason; so does the message of a statement that needs one. `size(…, plus:, minus:)`
 is kept from PartUp, which builds no part that has it; no tolerance changes the solid. `threads` are not given.
 
@@ -492,7 +498,7 @@ The standards these rules lean on were not at hand; check each against its curre
 
 - **Not in this tool:** drawing, and so D05, D16 and D17; building a solid or finding holes in
   one, which is why they come as data or from PartUp; D08 and D11.
-- **Not in the language:** parts that are not turned, holes that run past the axis, hexagons,
+- **Not in the language:** parts that are not turned, holes that run past the axis, spheres beside the axis, hexagons,
   weld symbols, form and position tolerances, sections along another plane, a named measure of
   a radius (the added one exists), assemblies.
 

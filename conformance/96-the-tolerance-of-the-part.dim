@@ -1,0 +1,9 @@
+// expect: ok
+// rule: the dimension of its name prints the tolerance of the part
+// part: block.json
+// shows: d | diameter | 9 | 2x ⌀9.0 H7
+// warnings: 1
+partdim 0.3
+point P = [4.5, 5, 5]
+view F = look(from: front)
+dim d: dia P about bore "{n}x <>" in F

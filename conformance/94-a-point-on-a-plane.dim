@@ -1,0 +1,18 @@
+// expect: ok
+// rule: a place [u, v] lies on a plane as a sketch of Partdown does, [r, z] on yz
+// part: block.json
+// shows: ax | length | 3 | 3.0
+// shows: ay | length | 5 | 5.0
+// shows: by | length | 3 | 3.0
+// shows: rr | length | 25 | 25.0
+// warnings: 2
+partdim 0.3
+point A = [5, 2] on yz(3)
+point B = [5, 2] on xz(3)
+point C = [0, 0, 0]
+view F = look(from: front)
+view T = look(from: top)
+dim ax: C to A below in F
+dim ay: C to A left in T
+dim by: C to B left in T
+dim rr: C to R left in T

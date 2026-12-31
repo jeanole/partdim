@@ -1,0 +1,8 @@
+// expect: error D07
+// rule: a length that runs along the view measures nothing
+// part: block.json
+partdim 0.3
+point A = [0, 0, 0]
+point T = [0, 50, 0]
+view F = look(from: front)
+dim b: A to T below in F

@@ -1,0 +1,7 @@
+// expect: ok
+// rule: a hole says how many are alike, how deep and its sinks
+// shows: thread | hole | 6.8 | 3x M8 / ⌀6.8x12.0
+// part: sunk-holes.json
+partdim 0.3
+view T = look(from: top)
+dim thread: hole tap in T

@@ -1,0 +1,14 @@
+partdown 3
+part "Grooved bush" {
+  param l = 40 mm "Length"
+  param da = 50 mm "Outside diameter"
+  param d = 30 mm "Bore"
+  param dn = 44 mm "Groove diameter"
+  param b = 3 mm "Groove width"
+  param a = 12 mm "Groove from the end"
+
+  sketch half on xz {
+    p = polygon([[d/2, 0], [da/2, 0], [da/2, a], [dn/2, a], [dn/2, a + b], [da/2, a + b], [da/2, l], [d/2, l]])
+  }
+  body = revolve(half, axis: y)
+}

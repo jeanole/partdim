@@ -1,0 +1,15 @@
+// expect: ok
+// rule: the six directions are those of Partdown: from the left y runs to the left
+// part: block.json
+// shows: b | length | 50 | 50.0
+// shows: l | length | 80 | 80.0
+// shows: b2 | length | 50 | 50.0
+// warnings: 2
+partdim 0.3
+point A = [0, 0, 0]
+point S = [80, 50, 60]
+view L = look(from: left)
+view T = look(from: top)
+dim b: A to S below in L
+dim l: A to S below in T
+dim b2: A to S left in T
