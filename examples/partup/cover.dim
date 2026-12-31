@@ -11,5 +11,5 @@ dim rest: B to R right
 note "deburr" at B
 
 table marking "Marking|on the rim"
-row marking "Cover {da:g} x {l:g}"
+row marking "Cover {da:g} x {l:g}  {material}"
 row marking "{n} x M10 on %%c{k:g}"

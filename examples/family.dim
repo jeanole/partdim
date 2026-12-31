@@ -12,6 +12,6 @@ each s in sizes {
 }
 
 table parts "Parts list" columns "Pos|Qty|Part|Material"
-row parts "1|1|Flange DN {dn}|1.4571"
+row parts "1|1|Flange DN {dn}|{material}"
 row parts "2|6|Hexagon bolt M10 x 40|A2-70"
 row parts "3|6|Washer 10|A2"

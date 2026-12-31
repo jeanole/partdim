@@ -34,15 +34,18 @@ tool here reads files only.
 
 ### 1.1 What Partdown says already
 
-PartDim extends Partdown 2 and 3. What a part can say has no statement here, so that no fact
-stands in two places:
+PartDim extends Partdown 2 and 3. What a part can say has no statement here, and a text takes it
+from the part, so that no fact has to stand in two places:
 
 | Fact | Stands in the part as | In PartDim |
 |---|---|---|
 | inputs, their range and unit, computed sizes | `param`, `let` | used by name |
 | tolerance of a size | `tolerance n = size(…, fit:)` or `size(…, plus:, minus:)` | printed by the dimension `n` |
 | datum, position tolerance | `datum`, `tolerance n = position(…)` | not shown; a warning for the tolerance |
-| material, designation, process | `material`, `designation`, `made by` | not read; what a table or note prints of it comes as a value |
+| material | `material "1.4571"` | the value `material`, as in `"{material}"` |
+| thread of a hole | `bolts = hole(…, thread: "M8")` | the value `bolts.thread`, as in `"{bolts.thread}"` |
+| designation, process | `designation`, `made by` | not read; what a table or note prints of it comes as a value |
+| components and their number | an assembly | not read; a parts list is [written and unchecked](#4-statements) |
 | limits of the part | `check` | not read |
 | the solid with its radii, chamfers and holes | `sketch`, `extrude`, `hole`, … | not read; the shape is taken off the [built solid](#23-the-shape-of-a-partdown-part) or comes [as data](#2-the-part-as-data) |
 | points, dimensions, surfaces, lines, notes and tables of a drawing | – | `point`, `dim`, `finish`, `view`, `mark`, `flow`, `cross`, `note`, `table` |
@@ -87,7 +90,7 @@ is skipped, with one warning.
 
 ### 2.2 Values from a Partdown part
 
-The command also reads numbers from a Partdown 2 or Partdown 3 file, and nothing else of it:
+The command also reads a Partdown 2 or Partdown 3 file, and nothing of it but this:
 
 - `param` with its default and range; another value may be given from outside, inside the range.
   In Partdown 3 the kind may be left out where the default is one number with a unit
@@ -95,7 +98,10 @@ The command also reads numbers from a Partdown 2 or Partdown 3 file, and nothing
 - `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad, g, kg, in
   Partdown 3 also inch, `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max round floor`;
 - `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")` and
-  `tolerance NAME = size(FEATURE.ROLE, plus: LENGTH, minus: LENGTH)`, without the place.
+  `tolerance NAME = size(FEATURE.ROLE, plus: LENGTH, minus: LENGTH)`. Where it holds,
+  PartUp says ([2.3](#23-the-shape-of-a-partdown-part));
+- the text of `material` as the value `material`, and that of `thread:` in `NAME = hole(…)` as
+  `NAME.thread`, unless a number of the part has the name.
 
 A `let` that is no such number is unread: using it is an error, and a dimension of its name
 is a warning, because it could not be compared. Other tolerances are a warning. The part is not
@@ -110,7 +116,7 @@ If PartUp is installed, the command has it build a `.part` file for a text of ve
 cylinders, cones and tori: around z they are the section, beside z, hollow and along z, the holes. The
 section less the holes has to have the volume of the solid. Otherwise there is no shape (2.1), and a
 warning gives the reason; so does the message of a statement that needs one. `size(…, plus:, minus:)`
-is kept from PartUp, which builds no part that has it; it does not change the solid. `frames` and
+is kept from PartUp, which builds no part that has it; no tolerance changes the solid. `frames` and
 `threads` are not given.
 
 ## 3. Grammar
@@ -250,9 +256,10 @@ zeros, `{name:.1f}` one with one decimal; `%%c` is ⌀ and `%%d` is °.
 
 **`table marking "Marking|on the rim"`** adds a framed table, `|` parting title and subtitle.
 **`row marking "DN {dn}"`** is its next line. With **`table parts "Parts list" columns
-"Pos|Qty|Part"`** the table has columns, and `|` parts the cells of its rows. Each row fills all of
-them, an empty cell included (D25). A `|` that comes with a value parts nothing. What an order says and the shape does not
-(material, serial number) comes as further values.
+"Pos|Qty|Part"`** the table has columns, and `|` parts the cells of its rows. Each row fills all
+of them, an empty cell included (D25). What stands in a row is not checked against anything:
+neither a number nor whether a list is complete. A `|` that comes with a value parts nothing.
+What an order says and the shape does not (material, serial number) comes as further values.
 
 **`extra auto`** lets every size be added that the shape still leaves open; `extra none`, the
 default, adds nothing ([section 5](#5-named-and-added-dimensions)).
@@ -332,15 +339,19 @@ rounded to one. Other tools refer to a dimension by its name, so a name is a con
 `plus` is added, `minus` subtracted; if both limits lie above the size, `minus` is negative.
 
 A tolerance may say where it holds: `"size": P` for the diameter at P, `"distance": [P, Q]` for
-the length between two faces, each P a name or `[r, z]`. That needs the profile. `"nominal":
-27` beside `plus` and `minus` is the size to print where the shape is built elsewhere inside
-the tolerance. A fit needs a diameter. The diameter of a hole beside or across the axis is not
-covered.
+the length between two faces, each P a name or `[r, z]`. That needs the profile. `"nominal": 27`
+beside `plus` and `minus` is the size to print where the shape is built elsewhere inside the
+tolerance. A fit needs a diameter.
 
 A dimension prints the tolerance of its own name, ignoring case; where the part has both `d` and
-`D`, each has its own. If there is none and it has no
-string, it prints the one that holds for the same faces, whatever its name. A tolerance that no
-dimension shows is a warning; so is a fit for a bore on an outside face, or the reverse.
+`D`, each has its own. If there is none and it has no string, it prints the one that holds for
+the same faces, whatever its name. For a `.part` file PartUp says for which face a tolerance
+holds. `"hole": 8` stands for the diameter of a hole beside the axis; only the dimension of the
+same name prints it, and only if it stands for one hole. If a value of the part has the name of a
+tolerance and another size than its face, that is an error (D01). Where PartUp finds no face,
+such as for a pattern of holes or a revolved face, the name alone counts, and a warning says so.
+A tolerance that no dimension shows is a warning; so is a fit for a bore on an outside face, or
+the reverse.
 
 ## 8. Rules
 

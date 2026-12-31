@@ -246,7 +246,7 @@ each s in sizes {
 }
 
 table parts "Parts list" columns "Pos|Qty|Part|Material"
-row parts "1|1|Flange DN {dn}|1.4571"
+row parts "1|1|Flange DN {dn}|{material}"
 row parts "2|6|Hexagon bolt M10 x 40|A2-70"
 row parts "3|6|Washer 10|A2"
 ```
@@ -276,6 +276,9 @@ The dimensions print letters, and the table says what each letter is for every s
 measured on the part that is drawn. The rows come from `sizes`, a table among the values of
 [`family.json`](../examples/family.json). A `.part` file holds no such table; there you write
 each row: `row sizes "50|120|50|90|18"`.
+
+`{material}` is what the part says under `material`; a `.part` file gives it, too, and the thread of a
+hole `bolts = hole(…, thread: "M8")` as `{bolts.thread}`. So neither has to be typed again.
 
 **Not checked:** that the numbers in a row belong to a real size, and that a parts list is complete.
 PartDim knows the one part it measures and no assembly.
@@ -311,9 +314,11 @@ In JSON a tolerance may also say [where it holds](../SPEC.md#7-tolerances). Then
 measures the same faces prints it, whatever its name. A tolerance that no dimension shows is a
 warning.
 
-PartUp 0.2.31 accepts a fit on the wall of a hole and on the sides of an extruded circle. It refuses
+PartUp 0.2.31 accepts a fit on the wall of a single hole and on the sides of an extruded circle. It refuses
 one on a revolved face. It knows `plus` and `minus` but does not build a part that has them yet;
-`partdim` prints them all the same. Where the part cannot carry a tolerance, a text can:
+`partdim` prints them all the same. If PartUp is installed, it also says for which face a tolerance
+holds: one named `d` that stands at another diameter than the value `d` is refused, and where the face
+is not known, a warning says so. Where the part cannot carry a tolerance, a text can:
 `dim d: dia I right "<> H7"`. Whether PartDim should get a statement of its own for this is an
 [open question](open-questions.md#7-where-do-tolerances-belong).
 

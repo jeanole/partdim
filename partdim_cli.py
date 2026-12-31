@@ -99,6 +99,14 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
             (line for _nr, line in statements(text)), "") != "partdim 0.1":
         try:
             data |= partdim_partup.shape(part, overrides)
+            # PartUp says for which face a tolerance holds, the text of the
+            # part only which feature it names
+            where, unknown = partdim_partup.places(
+                part, data["tolerances"], overrides)
+            data["tolerances"] = {n: t | where.get(n, {})
+                                  for n, t in data["tolerances"].items()}
+            warnings += [f'the tolerance "{n}" is not checked against its '
+                         f"face: {why}" for n, why in unknown.items()]
         except partdim_partup.NoShape as e:
             reason = f"no shape from {part.name}: {e}"
             warnings.append(reason)

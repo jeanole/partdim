@@ -623,6 +623,10 @@ def _tolerances(d: Drawing, given: dict) -> None:
     shown = set()
     for m in d.dimensions:
         t = _of_name(d, known, m["name"])
+        if t and t["kind"] == "hole" and m.get("count", 1) > 1:
+            raise PartError(f'the dimension "{m["name"]}" stands for '
+                            f'{m["count"]} holes, the tolerance of this name '
+                            "holds for one", "D20")
         if t and t["value"] is not None and (
                 m["kind"] not in (t["kind"], "across")
                 or abs(m["value"] - t["value"]) > 0.01):
@@ -670,6 +674,11 @@ def _tolerance(d: Drawing, name: str, t) -> dict:
            "value": None, "faces": []}
     rest = set(t) - set(given)
     if not rest:
+        return out
+    if rest == {"hole"}:                # beside the axis: found by its name
+        out["kind"] = "hole"
+        out["value"] = _own(name, lambda: number(t["hole"], "hole"))
+        _as_the_value(d, out)
         return out
     if rest - {"nominal"} not in ({"size"}, {"distance"}) \
             or "nominal" in rest and "fit" in given:
@@ -720,11 +729,7 @@ def _place(d: Drawing, out: dict, t: dict) -> None:
                     else abs(points[0][1] - points[1][1]))
     if out["value"] <= SMALLEST:
         raise PartError(f'the tolerance "{name}" holds for nothing', "D07")
-    own = _own(name, lambda: _spelled(name, d.values))
-    want = d.values.get(own)
-    if isinstance(want, (int, float)) and abs(want - out["value"]) > 0.01:
-        raise PartError(f'the tolerance "{name}" holds for '
-                        f"{out['value']:.10g}, the value is {want:.10g}", "D01")
+    _as_the_value(d, out)
     # the axis of a hole is no face: such a tolerance is found by its name
     if not any(i is not None for i in holes):
         out["faces"] = [_own(name, lambda p=p: d.shape.face(p, size))
@@ -738,6 +743,15 @@ def _place(d: Drawing, out: dict, t: dict) -> None:
                 + ("a bore, but this is an outside face"
                    if t["fit"][0].isupper()
                    else "a shaft, but this is a bore"))
+
+
+def _as_the_value(d: Drawing, out: dict) -> None:
+    name = out["name"]
+    own = _own(name, lambda: _spelled(name, d.values))
+    want = d.values.get(own)
+    if isinstance(want, (int, float)) and abs(want - out["value"]) > 0.01:
+        raise PartError(f'the tolerance "{name}" holds for '
+                        f"{out['value']:.10g}, the value is {want:.10g}", "D01")
 
 
 def _same_faces(s: Shape, m: dict, t: dict) -> bool:

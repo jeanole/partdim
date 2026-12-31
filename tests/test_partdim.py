@@ -10,6 +10,7 @@ import pytest
 
 import partdim
 import partdim_cli
+import partdim_partdown
 import partdim_partup
 from partdim import PartError, TextError
 from partdim_partdown import MAX_TEXT, values
@@ -513,7 +514,7 @@ def test_a_part_with_holes_needs_no_json():
     assert d.dimensions[2]["tolerance"] == {"fit": "H7"}
     assert d.notes[0]["at"] == (45, 18) and not d.warnings
     assert [r["text"] for r in d.tables[0]["rows"]] == [
-        "Cover 140 x 18", "8 x M10 on %%c90"]
+        "Cover 140 x 18  1.4571", "8 x M10 on %%c90"]
     data, _ = partdim_cli.read_part(cover.with_suffix(".part"))
     data |= partdim_partup.shape(cover.with_suffix(".part"))
     d = partdim.read("partdim 0.2\nextra auto", **data)
@@ -581,6 +582,90 @@ def test_what_is_no_turned_part_gives_no_shape(tmp_path, body, reason):
 def test_deviations_do_not_keep_partup_from_the_solid(tmp_path):
     assert solid(DISC + "tolerance d = size(b.sides, plus: 0,\n minus: 0.1)",
                  tmp_path)["profile"]
+
+
+BORED = '''partdown 3
+part "P" {
+  param d = 50 mm
+  param p = 8 mm
+  sketch s on xy { o = circle(d: 100) }
+  disc = extrude(s, 10)
+  bore = hole(disc.top, at: [[0, 0]], d: 50)
+  pin = hole(disc.top, at: [[35, 0]], d: 8)
+  bolts = hole(disc.top, at: [[0, 35], [0, -35]], d: 8)
+  // tolerance d = size(disc.sides, fit: "h6")
+  %s
+}'''
+
+
+@pytest.mark.parametrize("tolerance, dims, shown", [
+    ('d = size(bore.wall, fit: "H7")', "dia d", {"fit": "H7"}),
+    ('bore = size(bore.wall, plus: (0.1), minus: 0)', "dia d",
+     {"plus": 0.1, "minus": 0}),                    # found by the face
+    ('d = size(disc.sides, fit: "h6")', "dia d", "holds for 100.*D01"),
+    ('d = size(disc.sides, plus: 0, minus: 0.1)', "dia d",
+     "holds for 100.*D01"),
+    ('p = size(pin.wall, fit: "H7")', "dia p", "3 holes.*holds for one.*D20"),
+    ('d = size(pin.wall, fit: "H7")', "dia d", "holds for 8.*D01")])
+def test_a_tolerance_stands_at_its_own_face(tmp_path, tolerance, dims, shown):
+    partup()
+    f = tmp_path / "x.dim"
+    f.write_text(f"partdim 0.2\ndim {dims}")
+    f.with_suffix(".part").write_text(BORED % f"tolerance {tolerance}")
+    if isinstance(shown, str):
+        with pytest.raises(partdim.PartError, match=shown):
+            partdim_cli.read(f)
+        return
+    d = partdim_cli.read(f)
+    assert d.dimensions[0]["tolerance"] == shown and not d.warnings
+
+
+def test_a_tolerance_without_a_known_face_is_a_warning(tmp_path):
+    partup()
+    f = tmp_path / "x.dim"
+    f.write_text("partdim 0.2\ndim dia p")
+    f.with_suffix(".part").write_text(
+        BORED % 'tolerance p = size(bolts.wall, fit: "H7")')
+    d = partdim_cli.read(f)
+    assert d.dimensions[0]["tolerance"] == {"fit": "H7"}
+    assert "not checked against its face: PartUp" in d.warnings[0]
+
+
+def test_a_part_with_tolerances_may_import(tmp_path):
+    partup()
+    (tmp_path / "core.part").write_text(
+        'partdown 3\npart "C" { sketch s on xy { o = circle(d: 100) }\n'
+        "b = extrude(s, 20) }")
+    f = tmp_path / "x.dim"
+    f.write_text("partdim 0.2\ndim dia d")
+    f.with_suffix(".part").write_text("""partdown 3
+part "R" {
+  param d = 50 mm
+  core = import("core.part")
+  bore = hole(core.top, at: [[0, 0]], d: d)
+  tolerance d = size(bore.wall, plus: 0.1, minus: 0)
+}""")
+    d = partdim_cli.read(f)
+    assert d.dimensions[0]["tolerance"]["plus"] == 0.1 and not d.warnings
+
+
+def test_material_and_thread_come_from_the_part():
+    part = """partdown 3
+part "P" {
+  material "1.4404" (density: 7.9 g/cm3)
+  param n = 6 mm
+  bolts = hole(disc.top, at: ring(center: [0, 0], d: 70 mm, count: 6),
+               thread: "M8", depth: 9 mm)
+  n = hole(disc.top, at: [0, 0], thread: "M4")
+  plain = hole(disc.top, at: [0, 0], d: 5 mm)
+}"""
+    values, _, _ = partdim_partdown.values(part)
+    assert values == {"n": 6, "material": "1.4404",
+                      "bolts": {"thread": "M8"}}
+    d = partdim.read('partdim 0.2\nnote "{bolts.thread} {material}"', values)
+    assert d.notes[0]["text"] == "M8 1.4404"
+    with pytest.raises(partdim.PartError, match="unknown inputs"):
+        partdim_partdown.values(part, {"material": 5})
 
 
 FACES = {

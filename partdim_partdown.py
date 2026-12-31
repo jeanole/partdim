@@ -181,10 +181,12 @@ def _number(text: str, values: Values):
 def values(text: str, overrides: dict | None = None) -> tuple:
     """``(values, tolerances, warnings)`` of a Partdown part, as
     :func:`partdim.read` takes them. ``overrides`` replaces the default of a
-    ``param``, or gives the number of a ``let`` that cannot be read."""
+    ``param``, or gives the number of a ``let`` that cannot be read. Beside
+    the numbers there are ``material`` and, for a hole with a thread, its
+    name with ``thread``."""
     r, out = _Reader(text), Values()
     given, computed = dict(overrides or {}), set()
-    tolerances, warnings = {}, []
+    tolerances, warnings, said = {}, [], {}
     if r.peek() != ("name", "partdown") or r.peek(1)[1] not in UNITS:
         raise TextError('the part begins neither with "partdown 2" nor with '
                         '"partdown 3"', "D24")
@@ -202,6 +204,12 @@ def values(text: str, overrides: dict | None = None) -> tuple:
         if kind == "sign":
             braces += (word == "{") - (word == "}")
             brackets += (word in ("(", "[")) - (word in (")", "]"))
+        if kind == "name" and braces == 1 and not brackets:
+            if word == "material" and r.peek()[0] == "string":
+                said["material"] = _words(r.peek()[1])
+            elif [r.peek(n)[1] for n in range(3)] == ["=", "hole", "("] \
+                    and (thread := _thread(r)):
+                said[word] = {"thread": thread}
         if braces != 1 or brackets or r.peek()[0] != "name":
             continue
         after = r.peek(1)[1]
@@ -225,7 +233,31 @@ def values(text: str, overrides: dict | None = None) -> tuple:
                         "D24")
     if wrong := sorted(set(given) - set(out)):
         raise PartError("unknown inputs: " + ", ".join(wrong), "D24")
+    # words, which no number of the part is computed from; a number of the
+    # same name goes before
+    out.update({n: x for n, x in said.items()
+                if n not in out and n not in out.unread})
     return out, tolerances, warnings
+
+
+def _words(string: str) -> str:
+    return re.sub(r"\\(.)", r"\1", string[1:-1])
+
+
+def _thread(r: _Reader) -> str | None:
+    """``M8`` of ``hole(…, thread: "M8")``, read ahead."""
+    n, depth = 3, 1
+    while depth:
+        kind, text = r.peek(n)
+        if kind == "end":
+            return None
+        if kind == "sign":
+            depth += (text in ("(", "[")) - (text in (")", "]"))
+        if depth == 1 and text == "thread" and r.peek(n + 1)[1] == ":" \
+                and r.peek(n + 2)[0] == "string":
+            return _words(r.peek(n + 2)[1])
+        n += 1
+    return None
 
 
 def _param(r: _Reader, out: dict, given: dict) -> tuple:

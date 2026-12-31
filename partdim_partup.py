@@ -20,10 +20,13 @@ import tempfile
 
 SECONDS = 60                # for PartUp to build the part
 SAME = 1e-5                 # mm: points that are one
-# PartUp reads deviations but builds no part that has them. They do not change
-# the solid, so they are left out of the text it gets.
-DEVIATIONS = re.compile(r"\btolerance\s+\w+\s*=\s*size\s*\("
-                        r"[^()\"]*\b(?:plus|minus)\s*:[^()\"]*\)")
+MAX_PLACES = 40             # tolerances looked for, each a run of PartUp
+# The tolerance of a size does not change the solid, and PartUp builds no part
+# that has deviations: it gets the text without any. Comments and strings come
+# first, for what stands in them is none.
+SIZES = re.compile(r"""//[^\n]*|"(?:\\.|[^"\\\n])*"
+    |\btolerance\s+(?P<name>\w+)\s*=\s*size\s*\(\s*(?P<face>\w+\s*\.\s*\w+)
+     (?:[^()"]|"[^"\n]*"|\([^()]*\))*\)""", re.X)
 
 
 class NoShape(Exception):
@@ -41,19 +44,88 @@ def shape(part, overrides: dict | None = None) -> dict:
     exe = program()
     if not exe:
         raise NoShape("PartUp is not installed (pip install partup)")
+    return turned(_run(exe, part, overrides))
+
+
+def places(part, tolerances: dict, overrides: dict | None = None) -> tuple:
+    """``(where, unknown)``: the face each tolerance of a ``.part`` file holds
+    for, as ``{"size": [r, z]}`` or, for a hole beside the axis, ``{"hole":
+    diameter}``; and why it is not known of the others. PartUp puts a fit on
+    its face but not its name: it is asked for one tolerance at a time."""
+    exe, where, unknown = program(), {}, {}
+    faces = None
+    for name, t in tolerances.items():
+        if len(where) + len(unknown) >= MAX_PLACES:
+            unknown[name] = f"only {MAX_PLACES} are looked for"
+            continue
+        try:
+            if faces is None:
+                faces = {f["face_id"]: f for f in _run(
+                    exe, part, overrides)["cylinders"]}
+            found = _run(exe, part, overrides, name, t.get("fit"))
+            ids = {i for x in found["pmi"]["dimensions"] for i in x["faces"]}
+            where[name] = _place([faces[i] for i in ids])
+        except NoShape as e:
+            unknown[name] = str(e)
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            unknown[name] = ("this version of PartUp describes tolerances "
+                             f"differently ({type(e).__name__}: {e})")
+    return where, unknown
+
+
+def _place(faces: list) -> dict:
+    f = faces[0]
+    if any(abs(g["radius_mm"] - f["radius_mm"]) > SAME for g in faces):
+        raise ValueError("faces of different sizes")
+    x, y, z = f["center_mm"]
+    if math.hypot(x, y) < SAME:
+        return {"size": [_clean(f["radius_mm"]), _clean(z)]}
+    return {"hole": _clean(2 * f["radius_mm"])}
+
+
+def _run(exe: str, part, overrides: dict | None, name=None, fit=None) -> dict:
+    """What PartUp says of the part without the tolerances of its sizes; with
+    ``name`` the tolerance of this name stays, as this ``fit`` or, if it has
+    deviations, as any fit its face can have."""
     part = pathlib.Path(part).resolve()
     text = part.read_text(encoding="utf-8")
-    bare = DEVIATIONS.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), text)
-    if bare == text:
-        return turned(_inspect(exe, part, overrides or {}))
+
+    def without(m):
+        if not m["name"]:
+            return m[0]
+        if m["name"] == name:
+            some = "H7" if m["face"].endswith("wall") else "h7"
+            return (f'tolerance {name} = size({m["face"]}, '
+                    f'fit: "{fit or some}")')
+        return re.sub(r"[^\n]", " ", m[0])
     with tempfile.TemporaryDirectory() as folder:
-        copy = pathlib.Path(folder) / part.name
-        copy.write_text(bare, encoding="utf-8")
-        return turned(_inspect(exe, copy, overrides or {}))
+        folder = pathlib.Path(folder)
+        _with_imports(part, text, folder, {part})
+        copy = folder / part.name
+        copy.write_text(SIZES.sub(without, text), encoding="utf-8")
+        return _ask(exe, [*(("survey",) if name else ("inspect", "--limit",
+                                                      "0")), str(copy)],
+                    overrides or {})
 
 
-def _inspect(exe: str, part: pathlib.Path, overrides: dict) -> dict:
-    command = [exe, "inspect", str(part), "--json", "--limit", "0"]
+def _with_imports(part, text: str, folder, seen: set) -> None:
+    """The files the part imports, and those they import, copied to the
+    ``folder``: PartUp looks for them beside the part, follows no link and
+    takes none from elsewhere."""
+    for name in re.findall(r'\bimport\s*[(:]\s*"([^"\n]+)"', text):
+        f = (part.parent / name).resolve()
+        if f in seen or not f.is_relative_to(part.parent) or not f.is_file():
+            continue
+        seen.add(f)
+        to = folder / f.relative_to(part.parent)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, to)
+        if f.suffix == ".part":
+            _with_imports(f, f.read_text(encoding="utf-8"), to.parent, seen)
+
+
+def _ask(exe: str, what: list, overrides: dict) -> dict:
+    command = [exe, *what, "--json"]
     for name, value in overrides.items():
         command += ["--set", f"{name}={value!r}"]
     try:

@@ -7,6 +7,8 @@ part "Cover" {
   param l = 18 mm "Thickness"
   param n: count = 6 in 3..12 "Bolts"
 
+  material "1.4571"
+
   sketch half on xz {
     p = polygon([[0, 0], [da/2, 0], [da/2, l - 1], [da/2 - 1, l], [0, l]])
   }
