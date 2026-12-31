@@ -1,4 +1,5 @@
 import json
+import math
 import pathlib
 import re
 import shlex
@@ -565,8 +566,8 @@ def test_a_rounded_edge_of_a_solid_is_an_arc(tmp_path, body, radius):
 
 
 @pytest.mark.parametrize("body, reason", [
-    ("sketch c on yz(-30) { q = move(circle(d:5), by:[0,10]) }\nx = cut(c)",
-     "not run along the z axis"),
+    ("sketch c on yz(-30) { q = move(circle(d:5), by:[3,10]) }\nx = cut(c)",
+     "runs past the z axis"),
     ("sketch c on xy(10) { q = move(rect(10,60), by:[18,0]) }\nx = cut(c)",
      "flat face"),
     ("sketch c on xy(20) { q = move(circle(d:5), by:[10,0]) }\n"
@@ -988,3 +989,102 @@ def test_the_repository_is_in_english():
         if (HERE / name).exists():
             text = (HERE / name).read_text("utf-8")
             assert not german.search(text), name
+
+
+# ------------------------------- holes of a Partdown part, sinks and threads
+
+PIPE = '''partdown 3
+part "T" {
+  param d = 30 mm
+  sketch s on xy { o = circle(d: 80) }
+  tube = extrude(s, 40)
+  bore = hole(tube.top, at: [[0, 0]], d: d)
+  %s
+}'''
+THREE = "at: ring(center: [0, 0], d: 60, count: 3)"
+ACROSS = "sketch q on yz%s { c = move(circle(d: 6), by: [0, 12]) }\nport = cut(q%s)"
+
+
+def of_tube(tmp_path, body, text):
+    partup()
+    f = tmp_path / "t.dim"
+    f.write_text(f"partdim 0.2\n{text}")
+    f.with_suffix(".part").write_text(PIPE % body)
+    d = partdim_cli.read(f)
+    return d, {m["name"]: m["printed"] for m in [
+        *d.dimensions, *d.added.get("workshop", ())]}
+
+
+@pytest.mark.parametrize("face", ["top", "bottom"])
+@pytest.mark.parametrize("size, printed", [
+    ("d: 6", "3x ⌀6.0"), ("d: 6, depth: 15", "3x ⌀6.0x15.0"),
+    ("d: 6, counterbore_d: 11, counterbore_depth: 6",
+     "3x ⌀6.0 / ⌀11.0x6.0"),
+    ("d: 6, depth: 15, countersink_d: 11", "3x ⌀6.0x15.0 / ⌀11.0x90°"),
+    ('thread: "M8"', "3x M8"),
+    ('thread: "M8", depth: 12', "3x M8 / ⌀6.8x12.0")])
+def test_a_hole_of_a_part_says_all_of_it(tmp_path, face, size, printed):
+    body = f"h = hole(tube.{face}, {THREE}, {size})"
+    d, auto = of_tube(tmp_path, body, "extra auto")
+    assert auto["auto.hole1"] == printed and not d.warnings
+    assert d.open["workshop"] == []
+    d, named = of_tube(tmp_path, body, "dim hole h\ndim w: angle h_1 to h_2")
+    assert named == {"h.d": printed, "h.circle": "⌀60.0",
+                     "h.pitch": "120.0°", "w": "120.0°"}
+
+
+@pytest.mark.parametrize("at, how, printed", [
+    ("", ", both: true", "2x ⌀6.0"), ("(30)", ", depth: 20", "⌀6.0x15.0")])
+def test_holes_across_the_axis_of_a_part(tmp_path, at, how, printed):
+    d, m = of_tube(tmp_path, ACROSS % (at, how), "dim hole port\nextra auto")
+    assert m["port.d"] == printed and m["port.position"] == "12.0"
+    assert m["auto.d1"] == "⌀80.0" and m["auto.d2"] == "⌀30.0"
+    assert not d.warnings and d.open["workshop"] == []
+
+
+def test_a_hole_that_meets_one_across_stays_one(tmp_path):
+    d, m = of_tube(tmp_path, f"h = hole(tube.top, {THREE}, d: 5)\n"
+                   + ACROSS % ("", ", both: true"), "dim hole h, port")
+    assert m["h.d"] == "3x ⌀5.0" and m["port.d"] == "2x ⌀6.0"
+
+
+def test_a_slanted_hole_of_a_part(tmp_path):
+    d, m = of_tube(
+        tmp_path, "sketch w on place(origin: [0, 0, 20], z: [0, 0.8, 0.6], "
+        "x: [1, 0, 0]) { c = circle(d: 5) }\nlean = cut(w, both: true)",
+        "extra auto")
+    assert "⌀5.0" in m["auto.hole1"] and not d.warnings
+
+
+def test_a_name_of_the_text_goes_before_one_of_the_part(tmp_path):
+    d, m = of_tube(tmp_path, f"h = hole(tube.top, {THREE}, thread: \"M5\")",
+                   "point h = [40, 0]\ndim q: dia h")
+    assert m == {"q": "⌀80.0"}
+
+
+def test_a_bore_is_no_hole_beside_the_axis(tmp_path):
+    with pytest.raises(partdim.PartError, match="dim dia"):
+        of_tube(tmp_path, "", "dim hole bore")
+
+
+@pytest.mark.parametrize("thread", [8, "", "M" * 41])
+def test_the_thread_of_a_hole_is_a_text(thread):
+    with pytest.raises(partdim.PartError, match="thread of hole 1"):
+        partdim.read("partdim 0.2\nextra auto", {}, profile=[
+            [0, 0], [40, 0], [40, 10], [0, 10]], holes=[
+            {"origin": [30, 0, 0], "axis": [0, 0, 1],
+             "steps": [[0, 2, 10, 2]], "thread": thread}])
+
+
+@pytest.mark.parametrize("way", [10, 55, 80])
+def test_a_hole_across_in_any_direction_through_another(tmp_path, way):
+    c, s = math.cos(math.radians(way)), math.sin(math.radians(way))
+    for size in ("both: true", "depth: 20"):
+        start = 0 if size[0] == "b" else 38
+        d, m = of_tube(
+            tmp_path, f"h = hole(tube.top, at: [[{35 * c!r}, {35 * s!r}]], "
+            "d: 4)\nsketch q on place(origin: "
+            f"[{start * c!r}, {start * s!r}, 24], z: [{c!r}, {s!r}, 0], "
+            f"x: [0, 0, 1]) {{ c = circle(d: 3) }}\nport = cut(q, {size})",
+            "dim hole h, port")
+        assert m["h.d"] == "⌀4.0" and "⌀3.0" in m["port.d"], m

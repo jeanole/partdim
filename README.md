@@ -100,7 +100,7 @@ how they look is up to the program that draws; here that was a small script for 
 
 PartDim's checks serve that purpose: a named dimension has to fit the part. Whether the drawing is
 complete is not its job but the author's. The line `open` in the list above names sizes no dimension
-gives. It is a hint and no promise: it does not list, for example, the depth or the countersink of a hole.
+gives. It is a hint and no promise: it does not list, for example, how far a hole leans or how long a thread is.
 `extra auto` adds dimensions, only where the text asks for it.
 
 ## Why
@@ -197,21 +197,27 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.2.2, early: the language may still change.
+Version 0.2.3, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 61 cases; `run.py` meets
-  58 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 63 cases; `run.py` meets
+  60 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from
   [PartUp](docs/reference.md#the-shape-of-a-part-file) if that is installed
-  (`pip install ".[partup]"`) and the part is turned with holes along its axis. Else only the
+  (`pip install ".[partup]"`) and the part is turned, with holes along or across its axis. Else only the
   numbers of a `.part` are read: measures from points work, looking a size up on the shape
   does not, and the message says so. In the other pictures on these pages hatching and
   visible edges were added.
 - **Not covered:** parts that are not turned, and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.2.3:** a hole says its depth, counterbore and countersink (`6x ⌀6.0x15.0 / ⌀11.0x6.0`) and
+its thread (`4x M8`), in `dim hole` and `extra auto`, and `open` lists a depth or sink that is not
+said. From a `.part` file come holes across the axis or slanted, and the names of holes:
+`bolts = hole(…)` is dimensioned with `dim hole bolts`, without JSON. A drawing that used `dim hole`
+or `extra auto` for such a hole prints more than before.
 
 **New in 0.2.2:** a tolerance of a `.part` file stands only at the face it holds for (0.2.1 could print
 a fit at another diameter if the names matched), `{material}` and `{bolts.thread}` come from the
