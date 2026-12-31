@@ -1,7 +1,7 @@
 # Reference
 
 What PartDim can say, by example. The exact rules are in the [specification](../SPEC.md).
-Every example below is a file in [`examples/`](../examples) and is run by the tests.
+All but the last chapter is about version 0.2. Every example below is a file in [`examples/`](../examples) and is run by the tests.
 
 - [The file and its part](#the-file-and-its-part)
 - [Measures from points](#measures-from-points)
@@ -11,6 +11,7 @@ Every example below is a file in [`examples/`](../examples) and is run by the te
 - [Tolerances](#tolerances)
 - [Sheets, conditions, repeats](#sheets-conditions-repeats)
 - [What is checked](#what-is-checked)
+- [Views of your own: version 0.3](#views-of-your-own-version-03)
 
 ## The file and its part
 
@@ -66,7 +67,8 @@ are listed. [`cover.part`](../examples/partup/cover.part) with
 [`cover.dim`](../examples/partup/cover.dim) is an example.
 
 This works for parts turned about the z axis, with holes along it, across it or slanted: plain, stepped,
-countersunk or blind. Of a part with other faces too (flats, bosses, a handle, engraving, a hole past the
+countersunk or blind. Domed caps and dished ends belong to them, if their spheres have the centre on the
+axis and the part has no other faces; `dim h` reaches the crown. Of a part with other faces too (flats, bosses, a handle, engraving, a hole past the
 axis) what turns is taken, and a warning says how many faces are left out. Without such faces the section has
 to have the volume of the solid; where it has not, or PartUp does not build the part, a warning says why and
 only the numbers are used. `--no-shape` leaves PartUp out.
@@ -351,3 +353,97 @@ that is wrong.
 
 **Not checked:** that a text without `<>` agrees with the number, and that named dimensions form no
 closed chain.
+
+## Views of your own: version 0.3
+
+A file that begins with `partdim 0.3` says which views the drawing has and what stands in each. The part
+need not be turned: [`bracket.dim`](../examples/views/bracket.dim) in the
+[README](../README.md#views-of-your-own-03-draft) is an angle bracket. This version is a draft and may
+still change; its exact rules are in [SPEC-0.3.md](../SPEC-0.3.md). Values, expressions, `when`, `each`, tables
+and tolerances are as above.
+
+This is [`bush.dim`](../examples/views/bush.dim), a bush with a groove, drawn lying, from its end, cut, and
+with the groove enlarged:
+
+```partdim
+partdim 0.3
+front from left up y            // drawn lying, the axis across the sheet
+
+point O = [0, 0]                // [r, z] of the half section
+point P = [da/2, 0]
+point Q = [da/2, l]
+point I = [d/2, l]
+point G1 = [da/2, a]
+point G2 = [da/2, a + b]
+point N = [dn/2, a + b/2]
+point E1 = [0, l]
+point M = [da/2, l - 8]
+
+view F = look(from: front)
+view E = look(from: right, beside: F)
+view A = section(from: front, through: O, mark: E, under: F)
+
+axis O to E1
+
+dim l: P to Q below in F
+dim da: dia Q right in A
+dim d: dia I left in A
+
+view Z = detail(of: A, at: N, d: 12, scale: 5)
+dim a: P to G1 above in A
+dim b: G1 to G2 above in Z
+dim dn: dia N right in Z
+finish N ra 0.8 to 1.6 "ground" in Z
+lettering text("B 30", height: 3, at: M) in F
+```
+
+`partdim examples/views/bush.dim` prints:
+
+```text
+view: F  look from [-1, 0, 0]
+view: E  look from [0, 0, 1]
+view: A  section from [-1, 0, 0]
+view: Z  detail of A at [0, 22, 13.5] ⌀12
+l             length             40  40.0  in F
+da            diameter           50  ⌀50.0  in A
+d             diameter           30  ⌀30.0  in A
+a             length             12  12.0  in A
+b             length              3  3.0  in Z
+dn            diameter           44  ⌀44.0  in Z
+finish: Ra 0.8-1.6 ground  at [0, 22, 13.5]  in Z
+lettering: B 30, 3 high  at [0, 25, 32]  in F
+```
+
+**Views.** `look` is seen from a direction, `section` cuts square to it through a point, `detail` enlarges
+a circle of another view. The six names `front`, `back`, `left`, `right`, `top` and `bottom` are Partdown's: the
+front looks at the part from -y, z up. `front from left up y` states another front, and the six names are
+told from that one. `mark: E` draws the line of the section on the view E. `beside:` and `under:` say next to which
+view it stands; the rest of the arrangement is up to the program that draws.
+
+**Places.** `[x, y, z]` is a point of the part, `[r, z]` one of its half section, the plane yz.
+`[u, v] on xz(3)` lies on a plane moved along its normal. A frame,
+`frame h = place(origin: [20, 0, 0], z: x)`, has directions as well: a hole and the axis of a diameter need one.
+
+**Dimensions** end in `in` and their view.
+
+- `dim l: P to Q below in F` measures what the view shows from left to right, `left` and `right` what it shows from
+  bottom to top. Without a side it is the distance of the two, and `true` the real length of an edge that lies
+  aslant.
+- `dim d: dia P in F` is a diameter about the z axis, `dia P about h` one about the axis of a frame,
+  `radius P about C` a radius.
+- `dim b: hole h in F` counts the holes like the one at the frame `h` and says depth, sinks and thread. It
+  reads them from the shape of the part. Of a `.part` that does not turn about z it counts the round
+  holes along the same direction, as wide and as long.
+
+A length the view shows foreshortened is refused:
+
+```text
+line 9: "t": the view F shows 80.00 of 94.34 mm, foreshortened [D28]
+```
+
+**One sheet at a time.** The command lists the workshop's sheet, with `--sheet customer` the other. In Python
+`partdim_views.read` does the same ([its arguments](../SPEC-0.3.md#in-the-tool)).
+
+**Not checked:** whether a point lies on the part. Only a program with the solid can tell. A dimension
+named after a value still has to measure it. Nor are there sizes by value, `chamfer`, `extra auto` and the list of
+open sizes; these are only in 0.2.

@@ -1,7 +1,8 @@
 # PartDim on one page
 
-For agents and for people in a hurry. Details: [reference](reference.md). This is version 0.2; for parts that are not
-turned and views of one's own see the draft [0.3](../SPEC-0.3.md).
+For agents and for people in a hurry. Details: [reference](reference.md). Version 0.2 is for
+turned parts and comes first; [version 0.3](#version-03-views-of-your-own), a draft, is for any part and
+for views of your own.
 
 PartDim is a file that names what the drawing of a turned part shows. It stands beside the file of the
 part and uses the names of its values. The axis runs horizontally; lengths in mm, angles in degrees.
@@ -27,7 +28,7 @@ note "Deburr all edges" on workshop
 ```
 
 PartDim is not Partdown. Keep `dim`, `note` and `point` out of a `.part` file, and `param`, `let` and
-`tolerance` out of the `.dim` file.
+`tolerance` out of the `.dim` file (0.3 has a `let` of its own).
 
 ## Statements
 
@@ -73,12 +74,52 @@ STATEMENT on workshop|customer when CONDITION
    `.part`, if installed and the part is turned about z with holes along or across z, else as JSON. In `dim hole NAME` the
    name is that of `NAME = hole(…)` in the part, or a frame of the JSON. Without a shape use points.
 
+## Version 0.3: views of your own
+
+A draft: it may still change. Take it for a part that is not turned, or to choose the views yourself. Rules
+1 to 8 hold here, too, but **every dimension says its view**, and points are measured from, not sizes looked up: there is no
+`dim l` alone, `dim hole FRAME`, `chamfer`, `extra auto` or `open`. [Complete files](../examples/views).
+
+```text
+partdim 0.3                                  first line of every file
+front from DIRECTION [up DIRECTION]          another front view; once, before the views
+view F = look(from: front)                   front back left right top bottom, x y z, [a, b, c], a frame
+view A = section(from: right, through: P, mark: F)    cut through P, its line drawn on F
+view Z = detail(of: A, at: P, d: 8, scale: 5)         enlarged circle
+  … beside: F  under: F  title: "…"  hidden: true  turn: 30  behind: false
+point NAME = [x, y, z]                       or [r, z], the half section: the plane yz
+point NAME = [u, v] on xy(5)                 on a plane, a frame or place(…)
+frame NAME = place(origin: P, z: D, x: D)    a place with directions, as in Partdown
+let NAME = EXPRESSION                        a value of the text
+dim NAME: P to Q [above|below|left|right|true] in F   along the sheet; true: its real length
+dim NAME: dia P [about FRAME] in F           diameter about the z axis, or that of a frame
+dim NAME: radius P about Q in F
+dim NAME: angle P from Q to R in F           angle at P
+dim NAME: hole FRAME in F                    count, diameter, depth, sinks, thread
+  … "%%c<> text"  ref                         after the side, before in F
+axis P to Q [about C] | axis ring(d: k) [in F]
+line hidden|thin P to Q in F
+note "text" [at P in F]                      without a place: a line under the drawing
+finish P ra 3.2 [to 6.3] ["text"] in F
+lettering text("SN 7", height: 3, at: P) in F         engraved, true size
+table, row, flow, each, when, on workshop|customer    as in 0.2; flow P to Q in F
+```
+
+`partdim NAME.dim` lists one sheet, `--sheet customer` the other. It measures each dimension in its view
+but has no solid: whether a point lies on the part is **not** checked. Name the dimensions after
+values, then D01 finds a wrong point.
+
+| Rule | Meaning | Do |
+| --- | --- | --- |
+| D28 | foreshortened, or the axis stands at a slant in this view | another view, a side, or `true` |
+| D29 | the text states a tolerance | put it in the part |
+
 ## Loop
 
 1. Write `NAME.dim` beside `NAME.json` or `NAME.part`.
 2. `partdim NAME.dim --json`. With a `.part` again with `--set NAME=VALUE` for the smallest and the
    largest size.
-3. Exit code 0: compare the listed dimensions with what the drawing should show, and read `open` and
+3. Exit code 0: compare the listed dimensions with what the drawing should show, and read `open` (0.2) and
    `warnings`. Exit code 1: the message names the line and the rule. Fix that line.
 
 | Rule | Meaning | Do |

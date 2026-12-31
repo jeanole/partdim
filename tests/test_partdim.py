@@ -418,6 +418,8 @@ def test_every_partdim_block_in_the_pages_is_an_example():
 def test_a_block_says_what_it_is():
     for page, lang, text in BLOCKS:
         assert lang == "partdim" or not re.match(r"partdim 0.\d\n\n", text), page
+        if text.startswith("partdim 0.3"):  # it has a "let" of its own
+            continue
         assert lang == "partdown" or not re.search(
             r"^\s*(partdown \d|part \"|param |let |sketch )", text, re.M), page
 

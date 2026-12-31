@@ -167,3 +167,47 @@ def test_the_examples(name, holes, capsys):
 def test_the_examples_fit_another_size():
     d = partdim_cli.read_views(VIEWS / "bush.dim", overrides={"l": 55.0})
     assert d.dimensions[0]["printed"] == "55.0"
+
+
+DOCS = VIEWS.parent.parent / "docs"
+
+
+def test_the_card_names_every_statement():
+    card = (DOCS / "cheatsheet.md").read_text("utf-8")
+    text = card.split("## Version 0.3")[1].split("\n## ")[0]
+    for word in views.STATEMENTS:
+        assert f"\n{word}" in text or f", {word}" in text, word
+    for names in views.ARGUMENTS.values():
+        for name in names:
+            assert f"{name}:" in text, name
+
+
+@pytest.mark.parametrize("line", [
+    'dim a: A to B below "<> x" ref in F', "dim a: A to B true in F",
+    "dim a: dia P about h in F", "dim a: radius P about A in F",
+    "dim a: angle A from P to B in F", "axis A to B", "axis A to B about P",
+    "axis ring(d: 9) in F", "line hidden A to B in F", 'note "x" at A in F',
+    'finish A ra 3.2 to 6.3 "x" in F on workshop when 1 < 2',
+    "flow A to B in F", "point Q = [1, 2] on xy(5)", "let k = 3 * 2",
+    "view S = section(from: right, through: A, mark: F, behind: false)",
+    'view S = look(from: h, turn: 30, title: "x", hidden: true, under: F)'])
+def test_what_the_card_shows_is_read(line):
+    read(HEAD + "point P = [5, 0, 0]\n"
+         "frame h = place(origin: A, z: y, x: x)\n" + line)
+
+
+def test_the_message_in_the_reference():
+    page = (DOCS / "reference.md").read_text("utf-8")
+    message = page.split("shows foreshortened is refused:\n\n```text\n")[1]
+    text = ("view F = look(from: front)\n" + "\n" * 4
+            + "point A = [0, 0, 0]\npoint T = [80, 50, 0]\n"
+            "dim t: A to T in F")
+    with pytest.raises(PartError) as e:
+        read(text)
+    assert str(e.value) == message.split("\n")[0]
+
+
+def test_the_list_in_the_reference_is_what_is_printed(capsys):
+    assert partdim_cli.main([str(VIEWS / "bush.dim")]) == 0
+    page = (DOCS / "reference.md").read_text("utf-8")
+    assert capsys.readouterr().out in page
