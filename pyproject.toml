@@ -19,7 +19,8 @@ partdim = "partdim_cli:main"
 
 [tool.setuptools]
 py-modules = ["partdim", "partdim_auto", "partdim_cli", "partdim_expr",
-              "partdim_partdown", "partdim_partup", "partdim_shape"]
+              "partdim_messages", "partdim_partdown", "partdim_partup",
+              "partdim_shape"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

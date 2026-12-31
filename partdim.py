@@ -16,12 +16,16 @@ import partdim_auto
 from partdim_expr import (MAX_NUMBER, NAME, PartError, Table, TextError,
                           Values, compute, condition, fill, limited,
                           names_computed, number, outside_strings, parse,
-                          point, run, split, statements, tree, work)
-from partdim_shape import (EQUAL, SMALLEST, Shape, distance, missing,
-                           numbers)
+                          point, run, spent, split, statements, tree, work)
+from partdim_messages import MESSAGES, Message, say
+from partdim_shape import (EQUAL, SMALLEST, Frame, Group, Hole, Shape, centre,
+                           distance, missing, numbers, wrong)
 
-__all__ = ["Drawing", "PartError", "TextError", "VERSIONS", "decimals",
-           "on_sheet", "read"]
+# what a host application builds on: SPEC.md, section 6.1
+__all__ = ["Drawing", "EQUAL", "Frame", "Group", "Hole", "MESSAGES", "Message",
+           "PartError", "SHEETS", "SMALLEST", "STATEMENTS", "Shape", "Table",
+           "TextError", "VERSIONS", "centre", "decimals", "lookup", "on_sheet", "read",
+           "say"]
 
 VERSIONS = ("0.1", "0.2")   # of the language, named in the first line
 SHEETS = ("workshop", "customer")
@@ -49,6 +53,7 @@ class Drawing:
     lines: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     finishes: list = field(default_factory=list)
+    at_shape: list = field(default_factory=list)    # finishes and such notes
     details: list = field(default_factory=list)
     marks: list = field(default_factory=list)
     tables: list = field(default_factory=list)
@@ -57,6 +62,7 @@ class Drawing:
     added: dict = field(default_factory=dict)       # sheet -> dimensions
     open: dict | None = None                        # sheet -> sizes
     warnings: list = field(default_factory=list)
+    work: float = 0.0           # of the 600 000 units one text may take
 
 
 def on_sheet(entries, sheet: str) -> list:
@@ -79,6 +85,7 @@ PATTERNS = {
     "extra": r"(auto|none)",
     "dim": "",                          # its own patterns: MEASURES, SHORT
 }
+STATEMENTS = tuple(sorted(PATTERNS))
 # a measure, then perhaps a side and a text
 MEASURES = {
     "diameter": rf"dia ({NAME})",
@@ -106,16 +113,15 @@ FIRST = {
 def _statement(d: Drawing, word: str, rest: str) -> None:
     """One statement of version 0.2, entered in the drawing."""
     if word not in PATTERNS:
-        raise TextError(f'"{word}" is no statement of PartDim: '
-                        + ", ".join(sorted(PATTERNS)), "D04")
+        raise TextError(rule="D04", code="statement", word=word, version="",
+                        known=", ".join(STATEMENTS))
     rest, applies = condition(names_computed(rest, d.values), d.values)
     sheet = detail = None
     if word not in ("point", "flow") and (
             m := re.fullmatch(r"(.+?) on (\w+)", rest)):
         rest, sheet = m.groups()
         if sheet not in SHEETS:
-            raise TextError(f'there is no sheet "{sheet}": on '
-                            + " or on ".join(SHEETS))
+            raise TextError(code="sheet", name=sheet)
     if word in ("dim", "note", "finish") and (
             m := re.fullmatch(rf"(.+?) in ({NAME})", rest)):
         rest, detail = m.groups()
@@ -129,13 +135,12 @@ def _statement(d: Drawing, word: str, rest: str) -> None:
 
 def _full(entries: list, most: int, what: str) -> None:
     if len(entries) >= most:
-        raise TextError(f"more than {most} {what}: no drawing carries that",
-                        "D22")
+        raise TextError(rule="D22", code="too_many", limit=most, what=what)
 
 
 def _point(d, m, _sheet, _detail) -> None:
     if m[1] in d.points:
-        raise TextError(f'the point "{m[1]}" exists already', "D06")
+        raise TextError(rule="D06", code="exists", what="point", name=m[1])
     d.points[m[1]] = point(compute(m[2], d.values))
 
 
@@ -148,30 +153,29 @@ def _cross(d, m, sheet, _detail) -> None:
 
 def _note(d, m, sheet, detail) -> None:
     if m[2]:
-        _full(_at_shape(d), MAX_AT_SHAPE, "symbols and notes at the shape")
-        d.notes.append(_arrow(d, m[2], "note", detail) | {
+        _at_shape(d, d.notes, _arrow(d, m[2], "note", detail) | {
             "text": fill(m[1], d.values), "sheet": sheet})
         return
     if detail:
-        raise TextError("in a detail a note needs its place: "
-                        f'note "…" at P in {detail}')
+        raise TextError(code="detail_note", detail=detail)
     _full([n for n in d.notes if n["at"] is None], MAX_NOTES, "notes")
     d.notes.append({"name": None, "text": fill(m[1], d.values), "at": None,
                     "sheet": sheet, "detail": None})
 
 
 def _finish(d, m, sheet, detail) -> None:
-    _full(_at_shape(d), MAX_AT_SHAPE, "symbols and notes at the shape")
     ra = number(compute(m[2], d.values), "ra")
     if ra <= 0:
-        raise TextError("ra is above 0", "D23")
-    d.finishes.append(_arrow(d, m[1], "ra", detail) | {
+        raise TextError(rule="D23", code="ra")
+    _at_shape(d, d.finishes, _arrow(d, m[1], "ra", detail) | {
         "ra": ra, "text": fill(m[3], d.values) if m[3] else "",
         "sheet": sheet})
 
 
-def _at_shape(d) -> list:
-    return [*d.finishes, *(n for n in d.notes if n["at"] is not None)]
+def _at_shape(d, entries: list, entry: dict) -> None:
+    _full(d.at_shape, MAX_AT_SHAPE, "symbols and notes at the shape")
+    d.at_shape.append(entry)
+    entries.append(entry)
 
 
 def _arrow(d, name: str, prefix: str, detail) -> dict:
@@ -180,7 +184,7 @@ def _arrow(d, name: str, prefix: str, detail) -> dict:
     d.shape.check_on(name, p)
     out = {"name": f"{prefix}.{name.lower()}", "at": p, "detail": detail}
     if detail:
-        _inside(d, detail, [p], f'"{name}"')
+        _inside(d, detail, [p], name)
         out["name"] = f"{detail.lower()}.{out['name']}"
     return out
 
@@ -188,12 +192,12 @@ def _arrow(d, name: str, prefix: str, detail) -> dict:
 def _table(d, m, sheet, _detail) -> None:
     if any(t["name"] == m[1] and (None in (sheet, t["sheet"])
                                   or sheet == t["sheet"]) for t in d.tables):
-        raise TextError(f'the table "{m[1]}" exists already', "D06")
+        raise TextError(rule="D06", code="exists", what="table", name=m[1])
     _full(d.tables, MAX_ROWS, "tables")
     columns = _cells(d, m[3]) if m[3] else []
     if len(columns) > MAX_COLUMNS:
-        raise TextError(f"more than {MAX_COLUMNS} columns: no drawing carries "
-                        "that", "D22")
+        raise TextError(rule="D22", code="too_many", limit=MAX_COLUMNS,
+                        what="columns")
     d.tables.append({"name": m[1], "head": fill(m[2], d.values).split("|"),
                      "columns": columns, "rows": [], "sheet": sheet})
 
@@ -207,38 +211,34 @@ def _cells(d, text: str) -> list:
 def _row(d, m, sheet, _detail) -> None:
     tables = [t for t in d.tables if t["name"] == m[1]]
     if not tables:
-        raise TextError(f'there is no table "{m[1]}" yet: first '
-                        f'table {m[1]} "Title"', "D02")
+        raise TextError(rule="D02", code="table", name=m[1])
     _full([r for t in d.tables for r in t["rows"]], MAX_ROWS, "rows")
     # a table may stand on each sheet, with columns of its own
     here = [t for t in tables if None in (sheet, t["sheet"])
             or t["sheet"] == sheet]
     if not here:
-        d.warnings.append(f'a row of the table "{m[1]}" stands on no sheet: '
-                          f"the table is on {tables[0]['sheet']}, the row on "
-                          f"{sheet}")
+        d.warnings.append(Message("row_unseen", name=m[1], row=sheet,
+                                  table=tables[0]["sheet"]))
     tables = here
     text, cells = fill(m[2], d.values), _cells(d, m[2])
     for t in tables:
         if t["columns"] and len(cells) != len(t["columns"]):
-            raise TextError(
-                f'the row has {len(cells)} cells, the table "{m[1]}" has '
-                f'{len(t["columns"])} columns: ' + ", ".join(t["columns"]),
-                "D25")
+            raise TextError(rule="D25", code="cells", cells=len(cells),
+                            name=m[1], count=len(t["columns"]),
+                            columns=", ".join(t["columns"]))
         t["rows"].append({"text": text, "sheet": sheet, "cells":
                           cells if t["columns"] else [text]})
 
 
 def _view(d, m, sheet, _detail) -> None:
     if any(e["name"] == m[1] for e in d.details):
-        raise TextError(f'the detail "{m[1]}" exists already', "D06")
+        raise TextError(rule="D06", code="exists", what="detail", name=m[1])
     _full(d.details, MAX_DETAILS, "details")
     p, _hole = _locate(d, m[2])
     d.shape.check_on(m[2], p)
     a = _arguments(m[3], d.values, {"dia"}, {"scale"})
     if a["dia"] <= 0 or a.get("scale", 2) <= 1:
-        raise TextError("a detail has a dia above 0 and a scale above 1",
-                        "D23")
+        raise TextError(rule="D23", code="detail_size")
     d.details.append({"name": m[1], "at": p, "dia": a["dia"],
                       "scale": a.get("scale"), "sheet": sheet})
 
@@ -248,8 +248,7 @@ def _mark(d, m, sheet, _detail) -> None:
     a = _arguments(m[1], d.values, {"dia", "count"}, {"start"})
     n = round(a["count"])
     if not 1 <= n <= MAX_HOLES_MARKED or a["dia"] <= 0:
-        raise TextError("mark ring has a dia above 0 and a count from 1 to "
-                        f"{MAX_HOLES_MARKED}", "D23")
+        raise TextError(rule="D23", code="mark", limit=MAX_HOLES_MARKED)
     d.marks.append({"dia": a["dia"], "count": n,
                     "start": a.get("start", 0.0), "sheet": sheet})
 
@@ -257,8 +256,7 @@ def _mark(d, m, sheet, _detail) -> None:
 def _flow(d, m, _sheet, _detail) -> None:
     (p, _), (q, _) = _locate(d, m[1]), _locate(d, m[2])
     if abs(p[1] - q[1]) < SMALLEST:
-        raise TextError("the flow runs along the axis; both stand at the "
-                        "same height here", "D07")
+        raise TextError(rule="D07", code="flow")
     d.flow = 1 if q[1] > p[1] else -1
 
 
@@ -280,23 +278,23 @@ def _arguments(text: str, values, needed: set, possible: set) -> dict:
         name, _, expression = part.partition(":")
         name = name.strip()
         if name in out or name not in needed | possible:
-            raise TextError(f'"{part.strip()}" has no place in these brackets')
+            raise TextError(code="argument", text=part.strip())
         out[name] = number(compute(expression, values), name)
     if not needed <= set(out):
-        raise TextError("the brackets need "
-                        + ", ".join(f"{n}:" for n in sorted(needed)))
+        raise TextError(code="arguments", needed=", ".join(
+            f"{n}:" for n in sorted(needed)))
     return out
 
 
-def _inside(d, detail: str, points, what: str) -> None:
+def _inside(d, detail: str, points, name: str,
+            dimension: bool = False) -> None:
     """The points stand in the circle of the detail."""
     z = next((e for e in d.details if e["name"] == detail), None)
     if z is None:
-        raise TextError(f'there is no detail "{detail}" yet: first '
-                        f"view {detail} = detail(at: P, dia: 8)", "D02")
+        raise TextError(rule="D02", code="detail", name=detail)
     if any(math.dist(p, z["at"]) > z["dia"] / 2 + SMALLEST for p in points):
-        raise TextError(f"{what} does not stand in the detail {detail}",
-                        "D19")
+        raise TextError(rule="D19", code="detail_outside", name=name,
+                        detail=detail, dimension=dimension)
 
 
 def _locate(d, name: str) -> tuple:
@@ -323,8 +321,7 @@ def _dim(d, rest: str, applies: bool, sheet, detail) -> None:
         rest = rest[:-4]
     if m := re.fullmatch(SHORT, rest):
         if m[3] is not None and (m[1] == "hole" or "," in m[2]):
-            raise TextError(f'"dim {rest}" cannot be read: a text belongs to '
-                            "one size, dim l or dim dia d")
+            raise TextError(code="syntax_text", text=f"dim {rest}")
         if applies:
             text = fill(m[3], d.values) if m[3] else ""
             for name in (n.strip() for n in m[2].split(",")):
@@ -335,14 +332,11 @@ def _dim(d, rest: str, applies: bool, sheet, detail) -> None:
         if m := re.fullmatch(rf"({NAME}): {pattern}{BEHIND}", rest):
             break
     else:
-        raise TextError(f'"dim {rest}" cannot be read')
+        raise TextError(code="syntax", text=f"dim {rest}")
     name, *names, side, text = m.groups()
     if side and (sort not in ("diameter", "distance")
                  or sort == "diameter" and side not in ("left", "right")):
-        raise TextError(
-            f'"{name}: … {side}" cannot be read: above and below belong to a '
-            "length, left and right to a diameter or a distance across the "
-            "axis")
+        raise TextError(code="syntax_side", name=name, side=side)
     if applies:
         text = fill(text, d.values) if text else ""
         found = MEASURE[sort](d, name, side, *names)
@@ -358,7 +352,7 @@ def _all_frames(d, stem: str, applies: bool) -> str:
     if not numbers and applies:
         if not d.shape.has_frames:
             raise missing("frames", f'"{stem}#"')
-        raise TextError(f'the shape has no frame "{stem}1"', "D02")
+        raise TextError(rule="D02", code="frame_numbered", name=f"{stem}1")
     return ", ".join(f"{stem}{n}" for n in numbers or [1])
 
 
@@ -370,15 +364,14 @@ def _enter(d, found: list, sheet, ref: bool, detail) -> None:
         if any(m["name"].lower() == x["name"].lower()
                and (None in (sheet, x["sheet"]) or sheet == x["sheet"])
                for x in d.dimensions):
-            raise TextError(f'the dimension "{m["name"]}" exists already',
-                            "D06")
+            raise TextError(rule="D06", code="exists", what="dimension",
+                            name=m["name"])
         if detail:
-            what = f'the dimension "{m["name"]}"'
             if m["kind"] not in ("length", "angle"):
-                raise TextError(f"{what} cannot stand in a detail: only a "
-                                "length or an angle can", "D19")
+                raise TextError(rule="D19", code="detail_kind",
+                                name=m["name"])
             _inside(d, detail, m["points"][:1] if m["kind"] == "angle"
-                    else m["points"], what)
+                    else m["points"], m["name"], True)
         d.dimensions.append({"text": "", "side": None, **m, "sheet": sheet,
                              "ref": ref or m.get("ref", False),
                              "detail": detail})
@@ -440,7 +433,7 @@ def _chamfer(d, name, _side, at) -> list:
     for c in d.shape.chamfers():
         if distance(p, c[0], c[1], 0.0) < EQUAL:
             return [_checked(d, name, partdim_auto.chamfer(d.shape, c))]
-    raise TextError(f'the shape has no chamfer at "{at}"', "D15")
+    raise TextError(rule="D15", code="chamfer", name=at)
 
 
 def _between(d, name, _side, first, last) -> list:
@@ -450,8 +443,8 @@ def _between(d, name, _side, first, last) -> list:
     w = (b - a) % 360
     small = min(w, 360 - w)
     if small <= SMALLEST * 10:
-        raise TextError(f'the dimension "{name}" measures nothing: both point '
-                        "the same way", "D07")
+        raise TextError(rule="D07", code="nothing_around", name=name,
+                        who="both")
     direct = w <= 180
     if (own := _spelled(name, d.values)) is not None:
         want = abs(_wanted(d, name, own, small))
@@ -493,8 +486,8 @@ def _chain(d, name, _side, names, start) -> list:
                         "from": zero if w <= 180 else first,
                         "value": min(w, 360 - w)})
     if not out:
-        raise TextError(f'the dimension "{name}" measures nothing: all point '
-                        "the same way", "D07")
+        raise TextError(rule="D07", code="nothing_around", name=name,
+                        who="all")
     return out
 
 
@@ -508,13 +501,12 @@ def _check_point(d, name: str, p, axis: str = "") -> None:
 
 
 def _nothing(name) -> TextError:
-    return TextError(f'the dimension "{name}" measures nothing: its points '
-                     "lie on one another or on one line", "D07")
+    return TextError(rule="D07", code="nothing", name=name)
 
 
 def _differs(name, measured, want) -> TextError:
-    return TextError(f'the dimension "{name}" measures {measured:.10g}, the '
-                     f"value is {want:.10g}", "D01")
+    return TextError(rule="D01", code="differs", name=name,
+                     measured=measured, value=want)
 
 
 def _spelled(name: str, names) -> str | None:
@@ -524,8 +516,7 @@ def _spelled(name: str, names) -> str | None:
         return name
     same = [n for n in names if n.lower() == name.lower()]
     if len(same) > 1:
-        raise TextError(f'"{name}" can mean {" or ".join(same)}: spell it as '
-                        "the part does", "D01")
+        raise TextError(rule="D01", code="spelling", name=name, names=same)
     return same[0] if same else None
 
 
@@ -534,8 +525,8 @@ def _wanted(d, name, own, measured) -> float:
     x = d.values[own]
     if isinstance(x, bool) or not isinstance(x, (int, float)) \
             or not abs(x) <= MAX_NUMBER:            # nor is nan
-        raise TextError(f'the dimension "{name}" measures {measured:.10g}, '
-                        f"the value {str(x)[:40]!r} is no number", "D01")
+        raise TextError(rule="D01", code="differs_number", name=name,
+                        measured=measured, value=str(x)[:40])
     return x
 
 
@@ -559,22 +550,28 @@ def _short(d, sort, name: str) -> list:
         if name not in s.frames:
             if not s.has_frames:
                 raise missing("frames", f'"dim hole {name}"')
-            raise TextError(f'no frame "{name}"', "D02")
+            raise TextError(rule="D02", code="frame", name=name)
         s.need(f'"dim hole {name}"')
         if (i := s.hole_of(name)) is None:
-            raise TextError(f'the shape has no hole at "{name}"', "D02")
+            raise TextError(rule="D02", code="hole", name=name)
         return partdim_auto.hole_measures(s, s.group(i), name, i)
     if name not in d.values:
         compute(name, d.values)         # says why, if it could not be read
-        raise TextError(f'"{name}" is no value of the part', "D02")
+        raise TextError(rule="D02", code="value", name=name)
     value = number(d.values[name], name, "D01")
     s.need(f'"dim {sort + " " if sort else ""}{name}"')
-    found = (_diameters if sort else _lengths)(s, value)
+    found = lookup(s, value, bool(sort))
     if not found:
-        raise TextError(f"the shape has no {'diameter' if sort else 'length'} "
-                        f"{name} = {value:.10g}", "D15")
+        raise TextError(rule="D15", code="size", name=name, value=value,
+                        diameter=bool(sort))
     return [{"name": name if i == 1 else f"{name}.{i}", **m}
             for i, m in enumerate(found, 1)]
+
+
+def lookup(shape: Shape, value: float, diameter: bool = False) -> list:
+    """Where the shape has this size: the dimensions ``dim NAME`` or
+    ``dim dia NAME`` enters for a value of the part, without a name."""
+    return (_diameters if diameter else _lengths)(shape, value)
 
 
 def _diameters(s: Shape, dia: float) -> list:
@@ -625,32 +622,30 @@ def _tolerances(d: Drawing, given: dict) -> None:
         for x in known:
             if t["faces"] and t["faces"] == x["faces"] \
                     and t["given"] != x["given"]:
-                raise PartError(f'"{x["name"]}" and "{name}" give one size '
-                                "different tolerances", "D18")
+                raise PartError(rule="D18", code="tolerance_two", name=name,
+                                other=x["name"])
         known.append(t)
-    shown = set()
-    for m in d.dimensions:
+    shown = set()                       # by the named ones: see D16
+    for m in [*d.dimensions, *(m for a in d.added.values() for m in a)]:
         t = _of_name(d, known, m["name"])
         if t and t["kind"] == "hole" and m.get("count", 1) > 1:
-            raise PartError(f'the dimension "{m["name"]}" stands for '
-                            f'{m["count"]} holes, the tolerance of this name '
-                            "holds for one", "D20")
+            raise PartError(rule="D20", code="tolerance_holes",
+                            name=m["name"], count=m["count"])
         if t and t["value"] is not None and (
                 m["kind"] not in (t["kind"], "across")
                 or abs(m["value"] - t["value"]) > 0.01):
-            raise PartError(f'the dimension "{m["name"]}" does not measure '
-                            "what the tolerance of this name holds for",
-                            "D20")
+            raise PartError(rule="D20", code="tolerance_other",
+                            name=m["name"])
         t = t or next((t for t in known if _same_faces(d.shape, m, t)), None)
         if t:
-            shown.add(t["name"])
+            if not m["name"].startswith("auto."):
+                shown.add(t["name"])
             m["tolerance"] = t["given"]
             if t["nominal"] is not None:
                 m["nominal"] = t["nominal"]
     for t in known:
         if t["name"] not in shown:
-            d.warnings.append(f'the tolerance "{t["name"]}" stands in no '
-                              "drawing: no dimension measures it")
+            d.warnings.append(Message("unshown", name=t["name"]))
 
 
 def _of_name(d: Drawing, known: list, name: str) -> dict | None:
@@ -664,8 +659,7 @@ def _of_name(d: Drawing, known: list, name: str) -> dict | None:
 
 def _tolerance(d: Drawing, name: str, t) -> dict:
     """The tolerance with what it holds for: its faces and their size."""
-    refused = PartError(f'the tolerance "{name}" is neither a fit nor a pair '
-                        "of plus and minus", "D24")
+    refused = PartError(rule="D24", code="tolerance_form", name=name)
     if not isinstance(t, dict):
         raise refused
     given = {k: t[k] for k in t if k in ("fit", "plus", "minus")}
@@ -690,23 +684,18 @@ def _tolerance(d: Drawing, name: str, t) -> dict:
         return out
     if rest - {"nominal"} not in ({"size"}, {"distance"}) \
             or "nominal" in rest and "fit" in given:
-        raise PartError(f'the tolerance "{name}" says beside fit or plus and '
-                        "minus where it holds: size or distance, and with "
-                        "plus and minus perhaps nominal", "D24")
+        raise PartError(rule="D24", code="tolerance_place", name=name)
     if "fit" in given and "distance" in rest:
-        raise PartError(f'the tolerance "{name}": a fit needs a diameter',
-                        "D24")
+        raise PartError(rule="D24", code="tolerance_fit", name=name)
     if not d.shape.known:
-        raise PartError(f'the tolerance "{name}" says where it holds: that '
-                        'needs "profile" of the part, which was not given',
-                        "D21")
+        raise PartError(rule="D21", code="tolerance_shape", name=name)
     _place(d, out, t)
     if "nominal" in t:
         out["nominal"] = n = _own(name, lambda: number(t["nominal"],
                                                        "nominal"))
         if not -t["minus"] - 0.005 <= out["value"] - n <= t["plus"] + 0.005:
-            raise PartError(f'"{name}" measures {out["value"]:.10g}, outside '
-                            f"its tolerance around {n:.10g}", "D20")
+            raise PartError(rule="D20", code="tolerance_outside", name=name,
+                            measured=out["value"], nominal=n)
     return out
 
 
@@ -715,8 +704,8 @@ def _own(name: str, f):
     try:
         return f()
     except TextError as e:
-        raise PartError(f'the tolerance "{name}": {e.message}',
-                        e.rule) from None
+        raise PartError(rule=e.rule, code="tolerance", name=name,
+                        cause=e) from None
 
 
 def _place(d: Drawing, out: dict, t: dict) -> None:
@@ -724,19 +713,17 @@ def _place(d: Drawing, out: dict, t: dict) -> None:
     places = [t["size"]] if size else t["distance"]
     if not size and not (isinstance(places, (list, tuple))
                          and len(places) == 2):
-        raise PartError(f'the tolerance "{name}": a distance has two ends',
-                        "D24")
+        raise PartError(rule="D24", code="tolerance_ends", name=name)
     found = [_own(name, lambda p=p: _locate(d, p) if isinstance(p, str)
                   else (point(p), None)) for p in places]
     points, holes = [p for p, _i in found], [i for _p, i in found]
     if size and holes[0] is not None:
-        raise PartError(f'the tolerance "{name}": the diameter of a hole '
-                        "beside or across the axis is not covered", "D24")
+        raise PartError(rule="D24", code="tolerance_hole", name=name)
     out["kind"] = "diameter" if size else "length"
     out["value"] = (2 * points[0][0] if size
                     else abs(points[0][1] - points[1][1]))
     if out["value"] <= SMALLEST:
-        raise PartError(f'the tolerance "{name}" holds for nothing', "D07")
+        raise PartError(rule="D07", code="tolerance_nothing", name=name)
     _as_the_value(d, out)
     # the axis of a hole is no face: such a tolerance is found by its name
     if not any(i is not None for i in holes):
@@ -746,11 +733,8 @@ def _place(d: Drawing, out: dict, t: dict) -> None:
     if "fit" in t and size and out["faces"]:
         inside = out["faces"][0][-1]
         if t["fit"][0].isupper() != inside:
-            d.warnings.append(
-                f'"{name}": {t["fit"]} is a fit for '
-                + ("a bore, but this is an outside face"
-                   if t["fit"][0].isupper()
-                   else "a shaft, but this is a bore"))
+            d.warnings.append(Message("wrong_fit", name=name, fit=t["fit"],
+                                      bore=inside))
 
 
 def _as_the_value(d: Drawing, out: dict) -> None:
@@ -758,8 +742,8 @@ def _as_the_value(d: Drawing, out: dict) -> None:
     own = _own(name, lambda: _spelled(name, d.values))
     want = d.values.get(own)
     if isinstance(want, (int, float)) and abs(want - out["value"]) > 0.01:
-        raise PartError(f'the tolerance "{name}" holds for '
-                        f"{out['value']:.10g}, the value is {want:.10g}", "D01")
+        raise PartError(rule="D01", code="tolerance_value", name=name,
+                        measured=out["value"], value=want)
 
 
 def _same_faces(s: Shape, m: dict, t: dict) -> bool:
@@ -825,8 +809,7 @@ def read(text: str, values: dict | None = None, points: dict | None = None,
     first = lines[0][1] if lines else ""
     version = first.removeprefix("partdim ")
     if not first.startswith("partdim ") or version not in VERSIONS:
-        raise TextError('a PartDim file begins with "partdim 0.2" (or '
-                        '"partdim 0.1")', "D03", lines[0][0] if lines else 1)
+        raise TextError(line=lines[0][0] if lines else 1, code="header")
     d = Drawing(values=_values(values))
     if version == "0.2":
         d.shape = Shape(frames, profile, holes, threads)
@@ -851,30 +834,30 @@ def read(text: str, values: dict | None = None, points: dict | None = None,
     else:
         run(tree(lines[1:]), d.values, do)
         if not d.shape.known and (d.dimensions or d.details
-                                  or _at_shape(d)):
-            d.warnings.append(
-                'not checked against the shape: the part gives no "profile"')
+                                  or d.at_shape):
+            d.warnings.append(Message("unchecked"))
+    if d.shape.known:
+        d.added = {s: partdim_auto.added(d, s) for s in SHEETS}
+        d.open = {s: partdim_auto.still_open(d, s) for s in SHEETS}
     _tolerances(d, tolerances or {})
     unread = getattr(d.values, "unread", {})
     for m in d.dimensions:
         if _spelled(m["name"], d.values) is None and (
                 own := _spelled(m["name"], unread)):
-            d.warnings.append(f'the dimension "{m["name"]}" is not checked: '
-                              f"its value could not be read ({unread[own]})")
-    if d.shape.known:
-        d.added = {s: partdim_auto.added(d, s) for s in SHEETS}
-        d.open = {s: partdim_auto.still_open(d, s) for s in SHEETS}
+            d.warnings.append(Message("unchecked_value", name=m["name"],
+                                      reason=unread[own]))
     for m in [*d.dimensions, *(m for a in d.added.values() for m in a)]:
         m["printed"] = _printed(m)
         m.setdefault("tolerance", None)
+    d.work = spent()
     return d
 
 
 def _first(d: Drawing, word: str, rest: str) -> None:
     """One statement of version 0.1."""
     if word not in FIRST:
-        raise TextError(f'"{word}" is no statement of PartDim 0.1: '
-                        + ", ".join(FIRST), "D04")
+        raise TextError(rule="D04", code="statement", word=word,
+                        version=" 0.1", known=", ".join(FIRST))
     rest, applies = condition(rest, d.values)
     parse(FIRST[word], word, rest)
     if not applies:
@@ -889,11 +872,12 @@ def _values(given) -> Values:
     out = Values()
     out.unread = dict(getattr(given, "unread", {}))
     for n, x in (given or {}).items():
-        if isinstance(x, list) and not isinstance(x, Table) and x and all(
-                isinstance(row, dict) for row in x):
-            x = Table(x)
+        # a host's own table keeps its columns, also with no row
+        columns = getattr(x, "columns", None)
+        if isinstance(x, list) and not isinstance(x, Table) and (
+                x or columns) and all(isinstance(row, dict) for row in x):
+            x = Table(x, columns)
             if any(set(row) != set(x.columns) for row in x):
-                raise PartError(f'the rows of "{n}" have different columns',
-                                "D24")
+                raise wrong(f'the rows of "{n}" have different columns')
         out[n] = x
     return out

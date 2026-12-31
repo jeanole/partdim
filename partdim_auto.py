@@ -20,14 +20,14 @@ from partdim_shape import EQUAL, SMALLEST, centre
 def near_face(s, cylinders) -> tuple:
     """The end of a turned surface that is nearest to an end face."""
     z0, z1 = s.ends
-    return min(((r, z) for r, *zs in cylinders for z in zs),
+    return min(((r, z) for r, *zs, _in in cylinders for z in zs),
                key=lambda p: min(p[1] - z0, z1 - p[1]))
 
 
 def length(s, z0, z1) -> dict:
     """The length between two heights, taken at the surface that joins them,
     else outside."""
-    r = next((r for r, a, b in s.cylinders
+    r = next((r for r, a, b, _in in s.cylinders
               if abs(a - z0) < EQUAL and abs(b - z1) < EQUAL), None)
     return {"kind": "length", "value": z1 - z0, "holes": [None, None],
             "points": [(r if r is not None else max(

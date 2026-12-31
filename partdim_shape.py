@@ -3,7 +3,8 @@
 A closed half section, the holes bored into it, named frames and threads, as
 SPEC.md, section 2 defines them. :class:`Shape` checks the data and answers
 what a dimension asks: where a frame stands, which holes are alike, whether a
-point lies on the shape. Nothing here builds a solid.
+point lies on the shape. A program that draws asks the same, so everything
+without a leading underscore is kept. Nothing here builds a solid.
 """
 from __future__ import annotations
 
@@ -72,7 +73,7 @@ class Group:
 
 
 def wrong(message: str) -> PartError:
-    return PartError(message, "D24")
+    return PartError(rule="D24", code="data", reason=message)
 
 
 def _number(x, what: str) -> float:
@@ -101,7 +102,7 @@ def _limited(x, kind, what: str, most: int):
     if not isinstance(x, kind):
         raise wrong(f"{what} is no {'object' if kind is dict else 'list'}")
     if len(x) > most:
-        raise PartError(f"more than {most} {what}", "D22")
+        raise PartError(rule="D22", code="data_many", limit=most, what=what)
     return x
 
 
@@ -167,8 +168,7 @@ def _hole(i: int, x) -> Hole:
         shift = -(origin[0] * axis[0] + origin[1] * axis[1]) / across ** 2
         origin = tuple(o + shift * a for o, a in zip(origin, axis))
         if math.hypot(*origin[:2]) > EQUAL:
-            raise wrong(f"{what} runs past the axis of the part: that is not "
-                        "covered")
+            raise PartError(rule="D24", code="past_axis", number=i)
         origin = (0.0, 0.0, origin[2])
         flip = (min(s[0] for s in steps) + max(s[2] for s in steps)) / 2 \
             < shift - 1e-9
@@ -206,11 +206,14 @@ class Shape:
             _limited(holes or [], list, "holes", MAX_HOLES), 1)]
         self.threads = [_thread(i, x) for i, x in enumerate(
             _limited(threads or [], list, "threads", MAX_FRAMES), 1)]
+        # (r, z, bulge) in ``corners``, (from, to, bulge) in ``edges``
         c = self.corners
         self.edges = [(p[:2], q[:2], p[2]) for p, q in zip(c, c[1:] + c[:1])]
-        # (r, z0, z1), the surfaces turned about the axis
+        # (r, z0, z1, inside), the surfaces turned about the axis;
+        # counterclockwise an outside one runs up
         self.cylinders = [
-            (p[0], min(p[1], q[1]), max(p[1], q[1])) for p, q, b in self.edges
+            (p[0], min(p[1], q[1]), max(p[1], q[1]), q[1] < p[1])
+            for p, q, b in self.edges
             if not b and p[0] > SMALLEST and abs(p[0] - q[0]) < SMALLEST]
         # (z, r0, r1)
         self.planes = [
@@ -301,20 +304,19 @@ class Shape:
         """``((r, z), hole or None)`` of a frame."""
         f = self.frames.get(name)
         if f is None:
-            raise TextError(f'no point "{name}"' + (
-                f' and no frame "{name}"' if self.has_frames else ""), "D02")
+            raise TextError(rule="D02", code="place", name=name,
+                            frames=self.has_frames)
         self.need(f'where the frame "{name}" stands')
         x, y, z = f.origin
         r = math.hypot(x, y)
         if r < SMALLEST:
             here = [p for p in self.planes if abs(p[0] - z) < EQUAL]
             if not here or math.hypot(*f.axis[:2]) > 1e-6:
-                raise TextError(f'"{name}" stands on no plane face and no '
-                                "hole of the shape", "D02")
+                raise TextError(rule="D02", code="frame_off", name=name)
             return (max(p[2] for p in here), z), None
         i = self.hole_of(name)
         if i is None:
-            raise TextError(f'the shape has no hole at "{name}"', "D02")
+            raise TextError(rule="D02", code="hole", name=name)
         return (r, z), i
 
     def direction(self, name: str) -> float:
@@ -324,12 +326,11 @@ class Shape:
         if f is None:
             if not self.has_frames:
                 raise missing("frames", f'the direction "{name}"')
-            raise TextError(f'no frame "{name}"', "D02")
+            raise TextError(rule="D02", code="frame", name=name)
         for v in (f.origin, f.axis):
             if math.hypot(*v[:2]) > 1e-6:
                 return math.degrees(math.atan2(v[1], v[0])) % 360
-        raise TextError(f'"{name}" stands on the axis and points along it: it '
-                        "has no angle around it", "D07")
+        raise TextError(rule="D07", code="frame_axis", name=name)
 
     def need(self, what: str) -> None:
         if not self.known:
@@ -355,8 +356,8 @@ class Shape:
                             for g in self.groups if g.axial
                             for w in self._walls(g)):
             return
-        raise TextError(f'"{name}" [{p[0]:g}, {p[1]:g}] does not lie on the '
-                        "shape", "D10")
+        raise TextError(rule="D10", code="off_shape", name=name, r=p[0],
+                        z=p[1])
 
     def face(self, q, cylinder: bool) -> tuple:
         """The cylinder ``(r, z0, z1, inside)`` or plane face ``(z, r0, r1)``
@@ -370,9 +371,8 @@ class Shape:
         found = [i for i in here if _sort(e[i]) == sort
                  and (not cylinder or q[0] > SMALLEST)]
         if not found:
-            raise TextError(f"[{q[0]:g}, {q[1]:g}] lies on no {sort}"
-                            f"{'' if cylinder else ' face'} of the shape",
-                            "D10")
+            raise TextError(rule="D10", code="no_face", r=q[0], z=q[1],
+                            cylinder=cylinder)
 
         def same(k):
             a, _c, _b = e[k % n]
@@ -413,8 +413,7 @@ class Shape:
 
 
 def missing(data: str, what: str) -> TextError:
-    return TextError(f'{what} needs "{data}" of the part, which was not given',
-                     "D21")
+    return TextError(rule="D21", code="missing", what=what, data=data)
 
 
 # ----------------------------------------------------------------- geometry

@@ -329,6 +329,40 @@ Two sizes that are equal by coincidence for one set of values look like one. Loo
 One decimal is printed, two where a size is fixed to the hundredth (1.25). A computed size is
 rounded to one. Other tools refer to a dimension by its name, so a name is a contract.
 
+### 6.1 For a host application
+
+What stands here is kept from version to version; other names in the modules are not.
+
+- **`partdim.read(text, values, points, tolerances, frames=, profile=, holes=, threads=)`**
+  gives a `Drawing` with the keys above as attributes, and beside them `shape`, `points` (name →
+  `(r, z)`), `at_shape`, the finishes and the notes with a place in the order of the text, and
+  `work`, how much of the 600 000 units of D22 the text has taken: a host that
+  limits what it computes itself adds it. A host that keeps the statements in a block of its own
+  puts the header line in place of the block's head and leaves the lines where they are, so that
+  every message names the right one.
+- **Tables of a host.** A list of rows with an attribute `columns` stays a table when it is
+  empty; `partdim.Table(rows, columns)` is one.
+- **`partdim.Shape(frames, profile, holes, threads)`**, also `Drawing.shape`, answers what a
+  drawing asks. `corners` are `(r, z, bulge)` counterclockwise, `edges` `(from, to, bulge)`,
+  `cylinders` `(r, z0, z1, inside)`, `planes` `(z, r0, r1)`, `ends` the lowest and highest z.
+  `frames` are `Frame`s by name, `holes` are `Hole`s with `origin`, `axis`, `steps`, `blind`, `axial`, `diameter`; they are moved
+  so that t counts from z = 0 or from the axis of the part outwards. `groups` are `Group`s of
+  equal holes with `axial`, `place` (radius or z), `slope`, `diameter`, `steps`, `blind`, `holes`
+  (their indices by angle), `angles`, `even` and `like(other)`. `group(i)`, `hole_at(origin,
+  axis)`, `hole_of(frame)`, `name_of(i)`, `mouth(i)`, `locate(frame)`, `direction(frame)`,
+  `face(point, cylinder)` and `chamfers()` look something up.
+- **`partdim.lookup(shape, value, diameter=False)`** gives the dimensions `dim NAME` or
+  `dim dia NAME` would enter for a value, without a name; empty where the shape lacks the size.
+- **`partdim.centre(from, to, bulge)`** is the centre and radius of an arc, **`on_sheet(entries,
+  sheet)`** what stands on a sheet, **`decimals(value)`** how many are printed. `SHEETS`,
+  `STATEMENTS` and `VERSIONS` are those of the language, `EQUAL` (mm) is how close two
+  lengths must be to count as one, `SMALLEST` the least a dimension measures.
+- **Messages.** A refusal (`PartError`; `TextError` where the text is wrong) has `rule`, `line`,
+  `message`, and `code` with `params`. A warning is a string with `code` and `params`, a `Message`.
+  `partdim.MESSAGES` maps each code to its words. For another language give a table with the same
+  codes to `partdim.say(error, table)`; a code it lacks is said in English. The codes and the
+  names of their params are kept, the words are not.
+
 ## 7. Tolerances
 
 | Data | Printed |
@@ -346,7 +380,8 @@ tolerance. A fit needs a diameter.
 
 A dimension prints the tolerance of its own name, ignoring case; where the part has both `d` and
 `D`, each has its own. If there is none and it has no string, it prints the one that holds for
-the same faces, whatever its name. For a `.part` file PartUp says for which face a tolerance
+the same faces, whatever its name; so does an added one, but as that may find no room, the
+tolerance still counts as not shown. For a `.part` file PartUp says for which face a tolerance
 holds. `"hole": 8` stands for the diameter of a hole beside the axis; only the dimension of the
 same name prints it, and only if it stands for one hole. If a value of the part has the name of a
 tolerance and another size than its face, that is an error (D01). Where PartUp finds no face,
