@@ -65,11 +65,16 @@ solid. No JSON is needed: sizes are looked up on the shape, points are checked a
 are listed. [`cover.part`](../examples/partup/cover.part) with
 [`cover.dim`](../examples/partup/cover.dim) is an example.
 
-This works for parts turned about the z axis, with holes along it: plain, stepped, countersunk or blind.
-Holes across the axis, flats, bosses, freeform and spherical faces are not covered. The section found has
+This works for parts turned about the z axis, with holes along it, across it or slanted: plain, stepped,
+countersunk or blind. Holes that run past the axis, flats, bosses, freeform and spherical faces are not covered. The section found has
 to have the volume of the solid; where it has not, or PartUp does not build the part, a warning says why and
-only the numbers are used. PartUp names no frames, so `dim hole` and angles from a named hole still need
-JSON; `dim dia` and `extra auto` do not. `--no-shape` leaves PartUp out.
+only the numbers are used. `--no-shape` leaves PartUp out.
+
+**Holes have the names of the part.** After `bolts = hole(…)` in the part, `dim hole bolts` dimensions
+them, `bolts_1`, `bolts_2`, … are the single ones, counterclockwise from +x, and
+`dim w: angle bolts_1 to bolts_2` is the angle between two. The same holds for `port = cut(…)`. It does
+not work if another statement of the part needs the hole, such as a chamfer on its edge; the message
+says so.
 
 ## Measures from points
 
@@ -193,7 +198,9 @@ note "Deburr all edges" on workshop
 ## Holes and angles around
 
 A hole is named by a **frame** on its axis. `dim hole bolt_1` gives all about it: diameter and
-count, pitch circle or position, pitch. `dim q: dia tap_1` is only its diameter, `dim h: tap_1 to
+count, depth, sinks and thread, pitch circle or position, pitch: `4x ⌀6.0x15.0 / ⌀11.0x6.0` is four blind
+holes 15 deep with a counterbore ⌀11, 6 deep; `⌀11.0x90°` is a countersink; `4x M8 / ⌀6.8x12.0` a thread in a
+hole drilled 12 deep. `dim q: dia tap_1` is only its diameter, `dim h: tap_1 to
 face` its distance from the frame `face`.
 
 `dim w: angle tap_1 to tap_2` is the angle between two holes in the end view. `up`, `down`, `left`

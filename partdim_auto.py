@@ -47,7 +47,7 @@ def hole_measures(s, g, name: str, i: int) -> list:
     position on the axis, pitch."""
     n = len(g.holes)
     out = [{"name": f"{name}.d", "kind": "hole", "hole": i, "count": n,
-            "value": g.diameter}]
+            "value": g.diameter, **s.bore(i)}]
     if g.axial:
         out.append({"name": f"{name}.circle", "kind": "pitch_circle",
                     "hole": i, "value": 2 * g.place})
@@ -264,6 +264,9 @@ def _holes(s, named, add) -> None:
     """The holes: diameter, position and angle, each once, as far as they are
     not named."""
     have = {round(m["value"], 3) for m in named if m["kind"] == "hole"}
+    told = [_beside(m) for m in named if m["kind"] == "hole"]
+    plain = {round(m["value"], 3) for m in named
+             if m["kind"] == "hole" and not any(_beside(m)[1:])}
     circles = {round(m["value"], 3) for m in named
                if m["kind"] == "pitch_circle"}
     held = _Net()                       # directions already joined by angles
@@ -277,10 +280,18 @@ def _holes(s, named, add) -> None:
         dia, *rest = hole_measures(s, g, "x", i)
         place = next((m for m in rest if m["kind"] != "around"), None)
         pitch = [m for m in rest if m["kind"] == "around"]
-        if round(g.diameter, 3) not in have:
-            have.add(round(g.diameter, 3))
-            add({**dia, "count": sum(len(x.holes) for x in s.groups if abs(
-                x.diameter - g.diameter) < EQUAL)}, "hole")
+        # equal holes are one; the depth and the sinks belong to it
+        this = _beside(dia)
+        if this not in told and not (
+                round(g.diameter, 3) in plain if any(this[1:])
+                else round(g.diameter, 3) in have):
+            told.append(this)
+            if not any(this[1:]):
+                have.add(round(g.diameter, 3))
+            add({**dia, "count": sum(
+                len(x.holes) for x in s.groups if _beside({
+                    "value": x.diameter, **s.bore(x.holes[0])}) == this)},
+                "hole")
         if g.axial:
             if round(place["value"], 3) not in circles and not any(
                     abs(p[0] - g.place) < EQUAL for p in placed):
@@ -302,6 +313,15 @@ def _holes(s, named, add) -> None:
             w = (b - a) % 360
             add({"kind": "around", "from": a if w <= 180 else b % 360,
                  "value": min(w, 360 - w)}, "angle")
+
+
+def _beside(m: dict) -> tuple:
+    """What tells one hole from another of its diameter."""
+    def plain(x):
+        return None if x is None else round(x, 3)
+    return (plain(m["value"]), m.get("thread"), plain(m.get("depth")),
+            tuple((plain(x["diameter"]), plain(x.get("depth")),
+                   plain(x.get("angle"))) for x in m.get("sinks", ())))
 
 
 def _around(w: list):
@@ -352,4 +372,18 @@ def still_open(d, sheet: str) -> list:
     _holes(s, have, lambda m, sort: out.append(
         {"kind": "position" if sort == "position" else m["kind"],
          "value": m["value"]}))
+    # a hole of which only the diameter is said: its depth and its sinks
+    told = [_beside(m) for m in have if m["kind"] == "hole"]
+    said = set()
+    for g in s.groups:
+        b = s.bore(g.holes[0])
+        this = _beside({"value": g.diameter, **b})
+        if this in told or this in said or not any(this[2:]) or not any(
+                t[0] == this[0] for t in told):
+            continue
+        said.add(this)
+        if "depth" in b:
+            out.append({"kind": "hole_depth", "value": b["depth"]})
+        out += [{"kind": "sink", "value": x["diameter"]}
+                for x in b.get("sinks", ())]
     return out

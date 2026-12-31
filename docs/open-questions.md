@@ -30,8 +30,9 @@ disagree with.
 ## 5. Where does the shape come from?
 
 - *Today:* as data, a half section and its holes. For a `.part` file the command takes them off the solid
-  PartUp builds, if the part is turned about z with holes along z.
-- *The gap:* holes across the axis, and the names of holes, which PartUp does not pass on.
+  PartUp builds, if the part is turned about z with holes along or across z. It finds
+  the names of holes by building the part without them.
+- *The gap:* flats, pockets, holes past the axis; the length of a thread and the lean of a hole.
 - *Alternative:* the same for any STEP file.
 
 ## 6. Are two sheets enough?

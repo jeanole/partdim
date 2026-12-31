@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import sys
 
 import partdim
@@ -19,7 +20,9 @@ KEYS = ("values", "points", "frames", "profile", "holes", "threads",
 RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
 OPEN = {"z": "z = {:.10g}", "hole": "hole diameter {:.10g}",
-        "position": "position of a hole {:.10g}", "around": "angle {:.10g}°"}
+        "position": "position of a hole {:.10g}", "around": "angle {:.10g}°",
+        "hole_depth": "depth of a hole {:.10g}",
+        "sink": "sink of a hole {:.10g}"}
 
 
 def _number(text: str):
@@ -102,7 +105,7 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
     text = _text(sheet)
     part = pathlib.Path(part) if part else part_of(sheet)
     data, warnings = read_part(part, overrides)
-    reason = ""
+    reason, unnamed = "", {}
     if shape and part.suffix != ".json" and next(
             (line for _nr, line in statements(text)), "") != "partdim 0.1":
         try:
@@ -111,6 +114,18 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
             inputs = {n: x for n, x in (overrides or {}).items()
                       if n not in data["values"].lets}
             data |= partdim_partup.shape(part, inputs)
+            # the holes the text names, and those with a thread
+            threads = {n: x["thread"] for n, x in data["values"].items()
+                       if isinstance(x, dict)}
+            wanted = [n for n in partdim_partup.features(part)
+                      if re.search(rf"\b{n}(?:_\d+\b|_?#|\b(?!\.))",
+                                   re.sub(r'//.*|"[^"]*"', "", text))]
+            named, unnamed = partdim_partup.names(
+                part, {k: data[k] for k in ("profile", "holes")}, wanted,
+                threads, inputs)
+            data |= named
+            warnings += [f'the holes of "{n}" are not known: {why}'
+                         for n, why in unnamed.items() if n in threads]
             # PartUp says for which face a tolerance holds, the text of the
             # part only which feature it names
             where, unknown = partdim_partup.places(
@@ -127,6 +142,9 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
     except PartError as e:
         if e.rule == "D21" and reason:
             e.message += f"; {reason}"
+        elif e.rule in ("D02", "D21") and unnamed:
+            e.message += "".join(f'; the holes of "{n}" are not known: {why}'
+                                 for n, why in unnamed.items())
         if e.rule == "D24" and not e.line:
             e.message = f"{part.name}: {e.message}"
         raise
