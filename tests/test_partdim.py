@@ -462,6 +462,24 @@ def test_partup_accepts_every_partdown_block_in_the_pages(tmp_path):
             assert r.returncode == 0, f"{page.name}: {r.stderr}"
 
 
+def test_a_value_does_not_part_a_cell():
+    d = partdim.read('partdim 0.2\ntable t "T" columns "A|B"\n'
+                     'row t "{x} | 2"\ntable u "U"\nrow u "a|b"',
+                     {"x": "1|1"})
+    assert d.tables[0]["columns"] == ["A", "B"]
+    assert d.tables[0]["rows"][0]["cells"] == ["1|1", "2"]
+    assert d.tables[1]["columns"] == []
+    assert d.tables[1]["rows"][0]["cells"] == ["a|b"]
+    with pytest.raises(TextError, match="D22"):
+        partdim.read(f'partdim 0.2\ntable t "T" columns "{"|" * 20}"', {})
+
+
+def test_the_reference_shows_the_tables_of_the_family(capsys):
+    assert partdim_cli.main([str(EXAMPLES / "family.dim")]) == 0
+    page = (HERE / "docs" / "reference.md").read_text("utf-8")
+    assert f"```text\n{capsys.readouterr().out}```" in page
+
+
 @pytest.mark.parametrize("text", ['dia da, d "<> x"', 'hole bolt_1 "<> x"'])
 def test_a_text_belongs_to_one_size(text):
     data, _ = partdim_cli.read_part(EXAMPLES / "flange.json")
@@ -714,7 +732,7 @@ def test_without_a_shape_one_warning_says_so():
 
 @pytest.mark.parametrize("path", sorted(
     p for p in [*EXAMPLES.glob("*.dim"), *HERE.glob("conformance/0*.dim")]
-    if p.stem != "flange"), ids=lambda p: p.stem)
+    if p.stem not in ("flange", "family")), ids=lambda p: p.stem)
 def test_0_1_and_0_2_measure_the_same(path):
     """A text of 0.1 with either header, the shape being of no concern."""
     text = path.read_text("utf-8")

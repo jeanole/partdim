@@ -1,0 +1,7 @@
+// expect: error D25
+// rule: a row has a cell for every column of its table
+// part: chamfered-ring.json
+partdim 0.2
+
+table parts "Parts list" columns "Pos|Qty|Part"
+row parts "1|Ring"

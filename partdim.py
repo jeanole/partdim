@@ -34,6 +34,7 @@ MAX_LINES = 100
 MAX_DETAILS = 12
 MAX_MARKS = 12
 MAX_ROWS = 200              # of all tables together
+MAX_COLUMNS = 20            # of one table
 MAX_HOLES_MARKED = 200
 
 
@@ -69,7 +70,7 @@ PATTERNS = {
     "point": rf"({NAME}) = (.+)",
     "cross": r"(hidden|center) at (.+) \(dia: (.+)\)",
     "note": rf'"([^"]*)"(?: at ({NAME}))?',
-    "table": rf'({NAME}) "([^"]+)"',
+    "table": rf'({NAME}) "([^"]+)"(?: columns "([^"]+)")?',
     "row": rf'({NAME}) "([^"]*)"',
     "view": rf"({NAME}) = detail\(at: ({NAME}), (.+)\)",
     "mark": r"ring\((.+)\)",
@@ -189,8 +190,18 @@ def _table(d, m, sheet, _detail) -> None:
                                   or sheet == t["sheet"]) for t in d.tables):
         raise TextError(f'the table "{m[1]}" exists already', "D06")
     _full(d.tables, MAX_ROWS, "tables")
+    columns = _cells(d, m[3]) if m[3] else []
+    if len(columns) > MAX_COLUMNS:
+        raise TextError(f"more than {MAX_COLUMNS} columns: no drawing carries "
+                        "that", "D22")
     d.tables.append({"name": m[1], "head": fill(m[2], d.values).split("|"),
-                     "rows": [], "sheet": sheet})
+                     "columns": columns, "rows": [], "sheet": sheet})
+
+
+def _cells(d, text: str) -> list:
+    """The text taken apart at ``|``, then filled: a ``|`` that comes with a
+    value parts nothing."""
+    return [fill(x.strip(), d.values) for x in text.split("|")]
 
 
 def _row(d, m, sheet, _detail) -> None:
@@ -199,8 +210,15 @@ def _row(d, m, sheet, _detail) -> None:
         raise TextError(f'there is no table "{m[1]}" yet: first '
                         f'table {m[1]} "Title"', "D02")
     _full([r for t in d.tables for r in t["rows"]], MAX_ROWS, "rows")
+    text, cells = fill(m[2], d.values), _cells(d, m[2])
     for t in tables:
-        t["rows"].append({"text": fill(m[2], d.values), "sheet": sheet})
+        if t["columns"] and len(cells) != len(t["columns"]):
+            raise TextError(
+                f'the row has {len(cells)} cells, the table "{m[1]}" has '
+                f'{len(t["columns"])} columns: ' + ", ".join(t["columns"]),
+                "D25")
+        t["rows"].append({"text": text, "sheet": sheet, "cells":
+                          cells if t["columns"] else [text]})
 
 
 def _view(d, m, sheet, _detail) -> None:

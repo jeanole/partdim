@@ -180,6 +180,7 @@ drawing.warnings     # what is not wrong, but worth a look
 | an enlarged detail | `view Z = detail(at: A, dia: 8)` | [Details](docs/reference.md#details-surfaces-notes) |
 | a surface symbol, a note | `finish A ra 3.2` · `note "DN {dn}"` | [Details](docs/reference.md#details-surfaces-notes) |
 | a table | `table marking "Marking"` · `row marking "DN {dn}"` | [Tables](docs/reference.md#tables) |
+| a parts list, a table of sizes | `table parts "Parts list" columns "Pos\|Qty\|Part"` | [Tables](docs/reference.md#tables) |
 | something on one sheet only | `… on workshop` · `… on customer` | [Sheets](docs/reference.md#sheets-conditions-repeats) |
 | something for some sizes only | `… when b >= 4` | [Conditions](docs/reference.md#sheets-conditions-repeats) |
 | a fit or a tolerance | in the part; the dimension prints it | [Tolerances](docs/reference.md#tolerances) |
@@ -189,8 +190,8 @@ drawing.warnings     # what is not wrong, but worth a look
 Version 0.2, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 59 cases; `run.py` meets
-  56 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 61 cases; `run.py` meets
+  58 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from

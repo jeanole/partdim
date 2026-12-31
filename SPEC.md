@@ -24,8 +24,9 @@ where it matters and listed in [section 10](#10-not-implemented-not-covered).
 - Version 0.2 covers turned parts with holes along the axis, across it or slanted.
   Views: one longitudinal section with the axis horizontal, one end view, enlarged
   details.
-- Out of scope: title block, sheet size, scale, parts list, hand edits. They belong to
-  the sheet around the drawing.
+- Out of scope: title block, sheet size, scale, hand edits. They belong to
+  the sheet around the drawing. A parts list can be written as a table; PartDim does not gather
+  it from an assembly.
 
 A host application may keep the same statements inside a text of its own, as a block
 `dim { … }`. The block then takes the place of the header line; nothing else changes. The
@@ -145,7 +146,7 @@ finish     = "finish" ref "ra" expr [ string ] [ "in" name ] ;
 flow       = "flow" ref "to" ref ;
 cross      = "cross" ( "hidden" | "center" ) "at" expr "(" "dia" ":" expr ")" ;
 note       = "note" string [ "at" ref [ "in" name ] ] ;
-table      = "table" name string ;
+table      = "table" name string [ "columns" string ] ;
 row        = "row" name string ;
 extra      = "extra" ( "auto" | "none" ) ;
 
@@ -248,7 +249,9 @@ string `{name}` inserts a value, `{r.tag}` one of a row, `{name:g}` a number wit
 zeros, `{name:.1f}` one with one decimal; `%%c` is ⌀ and `%%d` is °.
 
 **`table marking "Marking|on the rim"`** adds a framed table, `|` parting title and subtitle.
-**`row marking "DN {dn}"`** is its next line. What an order says and the shape does not
+**`row marking "DN {dn}"`** is its next line. With **`table parts "Parts list" columns
+"Pos|Qty|Part"`** the table has columns, and `|` parts the cells of its rows. Each row fills all of
+them, an empty cell included (D25). A `|` that comes with a value parts nothing. What an order says and the shape does not
 (material, serial number) comes as further values.
 
 **`extra auto`** lets every size be added that the shape still leaves open; `extra none`, the
@@ -295,7 +298,7 @@ Two sizes that are equal by coincidence for one set of values look like one. Loo
 | `finishes` | `ra`, `text`, `at`, `name`, `detail`, `sheet` |
 | `details` | `name`, `at`, `dia`, `scale` or `null`, `sheet` |
 | `marks` | `dia`, `count`, `start`, `sheet` |
-| `tables` | `name`, `head` (title, subtitle), `rows` of `text`, `sheet`; `sheet` |
+| `tables` | `name`, `head` (title, subtitle), `columns` (their heads, empty without columns), `rows` of `text`, `cells` (one per column, else the text), `sheet`; `sheet` |
 | `flow` | 1 towards +z, −1 towards −z, or `null` |
 | `extra` | sheet → whether `extra auto` holds |
 | `warnings` | texts |
@@ -370,13 +373,14 @@ The id stands behind every message, as in `line 8: the dimension "l" measures 29
 | D22 | The text keeps to the limits below | yes |
 | D23 | An expression can be computed, and its value fits its place | yes |
 | D24 | The part data is as section 2 says | yes |
+| D25 | A row has a cell for every column of its table | yes |
 
 "Drawing" means that only a program that draws can tell; D05 and D17 depend on the values, so it
 should look at several. In 0.2 a point counts as on the shape for a length if a corner has its z,
 and for a diameter if a corner has its r: a length may end beyond a chamfered corner.
 
 **Limits.** 600 lines, 120 dimensions, 100 notes, 40 finishes and notes with a place, 100 lines,
-12 details, 12 marks, 200 rows, 200 turns of a count, blocks 20 deep, 500 corners, 200 holes, 500
+12 details, 12 marks, 200 rows, 20 columns of a table, 200 turns of a count, blocks 20 deep, 500 corners, 200 holes, 500
 frames. All work is counted, not timed, so a text is refused everywhere or nowhere.
 
 ## 9. Drawing

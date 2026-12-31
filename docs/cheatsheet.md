@@ -49,6 +49,7 @@ view Z = detail(at: P, dia: 8)               enlarged circle
 finish P ra 3.2 ["text"] [in Z]              surface symbol
 note "text {name} {name:g} %%c" [at P [in Z]]
 table NAME "Title|subtitle"                  then: row NAME "text"
+table NAME "Title" columns "Pos|Qty|Part"    then: row NAME "1|6|Bolt", a cell per column
 cross hidden|center at z (dia: d)            line across the axis
 mark ring(dia: k, count: n, start: w)        ticks in the end view
 flow P to Q                                  direction of the flow

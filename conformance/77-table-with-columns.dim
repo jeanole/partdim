@@ -1,0 +1,12 @@
+// expect: ok
+// rule: a table may have columns; a cell may be empty
+// part: chamfered-ring.json
+// open: diameter 20, diameter 38, diameter 40, z 1, z 50
+// table: parts | Pos | Qty | Part
+// cells: parts | 1 | 1 | Ring ⌀40
+// cells: parts | 2 |  | Oil
+partdim 0.2
+
+table parts "Parts list" columns "Pos|Qty|Part"
+row parts "1|1|Ring %%c{da:g}"
+row parts "2||Oil"

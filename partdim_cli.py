@@ -163,8 +163,16 @@ def _table(drawing: partdim.Drawing):
     for t in drawing.tables:
         yield (f"table: {t['name']}  " + " | ".join(map(plain, t["head"]))
                + where(t))
-        for r in t["rows"]:
-            yield f"       {plain(r['text'])}" + where(r)
+        if not t["columns"]:
+            for r in t["rows"]:
+                yield f"       {plain(r['text'])}" + where(r)
+            continue
+        cells = [[*map(plain, x)] for x in (
+            t["columns"], *(r["cells"] for r in t["rows"]))]
+        wide = [max(map(len, c)) for c in zip(*cells)]
+        for x, r in zip(cells, [{}, *t["rows"]]):
+            yield "       " + " | ".join(
+                c.ljust(w) for c, w in zip(x, wide)).rstrip() + where(r)
     for n in drawing.notes:
         at = f"  at [{n['at'][0]:.10g}, {n['at'][1]:.10g}]" if n["at"] else ""
         yield f"note: {plain(n['text'])}" + at + where(n)

@@ -1,0 +1,17 @@
+partdim 0.2
+
+dim dia da "%%cD"
+dim dia d "%%cB"
+dim dia k "%%cK"
+dim dia dk
+dim l "L"
+
+table sizes "Sizes" columns "DN|D|B|K|L"
+each s in sizes {
+  row sizes "{s.dn}|{s.da}|{s.d}|{s.k}|{s.l}"
+}
+
+table parts "Parts list" columns "Pos|Qty|Part|Material"
+row parts "1|1|Flange DN {dn}|1.4571"
+row parts "2|6|Hexagon bolt M10 x 40|A2-70"
+row parts "3|6|Washer 10|A2"

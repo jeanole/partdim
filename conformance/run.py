@@ -12,7 +12,9 @@ A case is a PartDim file. The comment lines at its top say what must happen:
     shows    name | kind | value | printed text [| sheet], every dimension
     adds     the same for each one added under "extra auto"
     open     the sizes nothing determines: kind value, ... [| sheet]
-    row      table | text [| sheet]
+    row      table | text [| sheet], of a table without columns
+    table    table | head of each column [| sheet]
+    cells    table | each cell of a row [| sheet]
     note     each note
     warnings how many
     needs    drawing: only a program that draws can tell. Described here,
@@ -73,6 +75,9 @@ def lines(d: dict) -> dict:
         return (f"{m['name']} | {m['kind']} | {round(m['value'], 3):.10g} | "
                 + m["printed"] + tolerance(m["tolerance"]))
 
+    def joined(t, cells):
+        return " | ".join([t["name"], *cells]).replace("%%c", "⌀")
+
     out = {}
     for s in SHEETS:
         def here(x):
@@ -83,7 +88,13 @@ def lines(d: dict) -> dict:
             "open": [f"{o['kind']} {round(o['value'], 3):.10g}"
                      for o in (d["open"] or {}).get(s, ())],
             "row": [f"{t['name']} | {r['text']}" for t in d["tables"]
-                    if here(t) for r in t["rows"] if here(r)],
+                    if here(t) and not t["columns"]
+                    for r in t["rows"] if here(r)],
+            "table": [joined(t, t["columns"]) for t in d["tables"]
+                      if here(t) and t["columns"]],
+            "cells": [joined(t, r["cells"]) for t in d["tables"]
+                      if here(t) and t["columns"]
+                      for r in t["rows"] if here(r)],
             "note": [n["text"] for n in d["notes"] if here(n)]}
         for of in out[s].values():
             of.sort()
@@ -100,7 +111,7 @@ def expected(head: list) -> dict:
         for s in sheets:
             out[s][key] += line.split(", ") if key == "open" else [line]
     return {s: {k: sorted(o[k]) for k in (
-        "shows", "adds", "open", "row", "note")} for s, o in out.items()}
+        "shows", "adds", "open", "row", "table", "cells", "note")} for s, o in out.items()}
 
 
 def check(module, text: str, head: list) -> str:

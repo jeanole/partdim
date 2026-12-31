@@ -227,6 +227,57 @@ size matters for the function of the part: name those.
 the part and is left out with `when` while it is unknown: `row marking "Heat {heat}" when heat !=
 none`.
 
+**With columns** a table is a parts list or a table of the sizes a part comes in. `|` parts the
+cells, and a row that has too few or too many is an error. This is
+[`family.dim`](../examples/family.dim), one drawing for three flanges:
+
+```partdim
+partdim 0.2
+
+dim dia da "%%cD"
+dim dia d "%%cB"
+dim dia k "%%cK"
+dim dia dk
+dim l "L"
+
+table sizes "Sizes" columns "DN|D|B|K|L"
+each s in sizes {
+  row sizes "{s.dn}|{s.da}|{s.d}|{s.k}|{s.l}"
+}
+
+table parts "Parts list" columns "Pos|Qty|Part|Material"
+row parts "1|1|Flange DN {dn}|1.4571"
+row parts "2|6|Hexagon bolt M10 x 40|A2-70"
+row parts "3|6|Washer 10|A2"
+```
+
+```text
+da            diameter          120  ⌀D
+d             diameter           50  ⌀B
+k             pitch circle       90  ⌀K
+dk            hole               11  6x ⌀11.0
+l             length             18  L
+table: sizes  Sizes
+       DN | D   | B  | K   | L
+       50 | 120 | 50 | 90  | 18
+       65 | 140 | 65 | 110 | 18
+       80 | 160 | 80 | 128 | 20
+table: parts  Parts list
+       Pos | Qty | Part                  | Material
+       1   | 1   | Flange DN 50          | 1.4571
+       2   | 6   | Hexagon bolt M10 x 40 | A2-70
+       3   | 6   | Washer 10             | A2
+open: diameter 118, z = 17, angle 60°
+```
+
+The dimensions print letters, and the table says what each letter is for every size. They are still
+measured on the part that is drawn. The rows come from `sizes`, a table among the values of
+[`family.json`](../examples/family.json). A `.part` file holds no such table; there you write
+each row: `row sizes "50|120|50|90|18"`.
+
+**Not checked:** that the numbers in a row belong to a real size, and that a parts list is complete.
+PartDim knows the one part it measures and no assembly.
+
 ## Tolerances
 
 A tolerance belongs to the part, so there is no statement for it here. **The dimension of the same
