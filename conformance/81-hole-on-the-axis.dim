@@ -1,0 +1,9 @@
+// expect: ok
+// rule: a bore on the axis like the holes beside it is one of them, however they are named
+// part: bored-plate.json
+// shows: d | hole | 10 | 4x ⌀10.0
+// shows: x | hole | 10 | 4x ⌀10.0
+// open: diameter 100, z 8, pitch_circle 60, around 120
+partdim 0.2
+dim dia d
+dim x: dia a

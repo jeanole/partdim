@@ -48,6 +48,7 @@ def hole_measures(s, g, name: str, i: int) -> list:
     n = len(g.holes)
     out = [{"name": f"{name}.d", "kind": "hole", "hole": i, "count": n,
             "value": g.diameter, **s.bore(i)}]
+    lean = _lean(s, g, name, i)
     if g.axial:
         out.append({"name": f"{name}.circle", "kind": "pitch_circle",
                     "hole": i, "value": 2 * g.place})
@@ -61,6 +62,7 @@ def hole_measures(s, g, name: str, i: int) -> list:
                         "points": [x[0] for x in ends],
                         "holes": [x[1] for x in ends],
                         "value": abs(end - p[1])})
+    out += lean
     if g.even and n > 2:
         pitch = 360 / n                 # the one nearest to 12 o'clock
         start = min(g.angles, key=lambda w: abs(
@@ -68,6 +70,21 @@ def hole_measures(s, g, name: str, i: int) -> list:
         out.append({"name": f"{name}.pitch", "kind": "around", "from": start,
                     "value": pitch})
     return out
+
+
+def _lean(s, g, name: str, i: int) -> list:
+    """How far a slanted hole leans against the plane square to the axis: the
+    angle at its mouth from there to its inner end."""
+    if g.axial or abs(g.slope) < 0.01:
+        return []
+    h, p = s.holes[i], s.mouth(i)
+    inner = min((t for x in h.steps for t in (x[0], x[2])), key=abs)
+    q = (abs(inner) * math.hypot(*h.axis[:2]),
+         h.origin[2] + inner * h.axis[2])
+    if math.dist(p, q) < SMALLEST:
+        return []
+    return [{"name": f"{name}.lean", "kind": "angle", "hole": i,
+             "points": [p, q, (q[0], p[1])], "value": abs(g.slope)}]
 
 
 # ------------------------------------------------------ what is determined
@@ -165,6 +182,13 @@ class _Unknowns:
 
     def equations(self, m) -> list:
         """What a dimension determines."""
+        if m["kind"] == "hole":
+            g = self.s.group(m["hole"])
+            # does it count the bore on the axis?
+            return self.centre_bore(g, "depth" in m or "sinks" in m) \
+                if m["count"] == self.s.alike(g) + 1 else []
+        if "hole" in m:                 # its lean: nothing of the section
+            return []
         if m["kind"] == "diameter":
             return [self.r(m["points"][0][0])]
         if m["kind"] in ("length", "across"):
@@ -191,6 +215,19 @@ class _Unknowns:
                     _add(row, axis(o[i]), -sign * f)
             return [row]
         return []
+
+
+    def centre_bore(self, g, whole: bool) -> list:
+        """What the size of the holes ``g`` says of a bore like them on the
+        axis: its diameter, or the ``whole`` of it."""
+        rows = []
+        for t0, r0, t1, r1 in self.s.centre_bore(g):
+            drill = max(abs(2 * r - g.diameter) for r in (r0, r1)) < EQUAL
+            if drill or whole:
+                rows += [self.r(r0), self.r(r1)]
+            if whole and (g.blind or not drill):
+                rows.append(_add(dict(self.z(t1)), self.z(t0), -1.0))
+        return rows
 
 
 def _once(values) -> list:
@@ -224,6 +261,13 @@ def added(d, sheet: str) -> list:
     for m in named:
         u.rank.take(*u.equations(m))
     out, count = [], {}
+    # a bore on the axis like holes that are still to be added is one of them
+    centred = []
+    for g in s.groups:
+        if not _named(s, named, g) and not any(map(g.like, centred)) and any(
+                map(u.rank.open, u.centre_bore(g, False))):
+            centred.append(g)
+            u.rank.take(*u.centre_bore(g, True))
 
     def add(m, sort):
         count[sort] = count.get(sort, 0) + 1
@@ -256,17 +300,20 @@ def added(d, sheet: str) -> list:
     for r, z, _b in sorted(s.corners, reverse=True):
         if r > SMALLEST:
             new({"kind": "diameter", "points": [(r, z)], "value": 2 * r}, "d")
-    _holes(s, named, add)
+    _holes(s, named, add, centred)
     return out
 
 
-def _holes(s, named, add) -> None:
+def _named(s, named, g) -> bool:
+    """Does a dimension say the diameter of the holes ``g``?"""
+    return any(m["kind"] == "hole" and s.group(m["hole"]).like(g)
+               for m in named)
+
+
+def _holes(s, named, add, centred=()) -> None:
     """The holes: diameter, position and angle, each once, as far as they are
     not named."""
-    have = {round(m["value"], 3) for m in named if m["kind"] == "hole"}
-    told = [_beside(m) for m in named if m["kind"] == "hole"]
-    plain = {round(m["value"], 3) for m in named
-             if m["kind"] == "hole" and not any(_beside(m)[1:])}
+    told, leans = [], [m for m in named if m["kind"] == "angle"]
     circles = {round(m["value"], 3) for m in named
                if m["kind"] == "pitch_circle"}
     held = _Net()                       # directions already joined by angles
@@ -278,19 +325,14 @@ def _holes(s, named, add) -> None:
     for g in s.groups:
         i = next((i for i in g.holes if s.name_of(i)), g.holes[0])
         dia, *rest = hole_measures(s, g, "x", i)
-        place = next((m for m in rest if m["kind"] != "around"), None)
+        place = next((m for m in rest if m["kind"] in (
+            "pitch_circle", "length")), None)
+        lean = next((m for m in rest if m["kind"] == "angle"), None)
         pitch = [m for m in rest if m["kind"] == "around"]
         # equal holes are one; the depth and the sinks belong to it
-        this = _beside(dia)
-        if this not in told and not (
-                round(g.diameter, 3) in plain if any(this[1:])
-                else round(g.diameter, 3) in have):
-            told.append(this)
-            if not any(this[1:]):
-                have.add(round(g.diameter, 3))
-            add({**dia, "count": sum(
-                len(x.holes) for x in s.groups if _beside({
-                    "value": x.diameter, **s.bore(x.holes[0])}) == this)},
+        if not any(map(g.like, told)) and not _named(s, named, g):
+            told.append(g)
+            add({**dia, "count": s.alike(g) + any(map(g.like, centred))},
                 "hole")
         if g.axial:
             if round(place["value"], 3) not in circles and not any(
@@ -302,6 +344,9 @@ def _holes(s, named, add) -> None:
             if not any(math.dist(p, q) < 0.01 for q in placed):
                 placed.append(p)
                 add(place, "position")
+        if lean and not any(_leans(m, g) for m in leans):
+            leans.append(lean)
+            add(lean, "lean")
         for w in pitch:
             if held.join(w["from"], w["from"] + w["value"]):
                 add(w, "pitch")
@@ -315,13 +360,13 @@ def _holes(s, named, add) -> None:
                  "value": min(w, 360 - w)}, "angle")
 
 
-def _beside(m: dict) -> tuple:
-    """What tells one hole from another of its diameter."""
-    def plain(x):
-        return None if x is None else round(x, 3)
-    return (plain(m["value"]), m.get("thread"), plain(m.get("depth")),
-            tuple((plain(x["diameter"]), plain(x.get("depth")),
-                   plain(x.get("angle"))) for x in m.get("sinks", ())))
+def _leans(m: dict, g) -> bool:
+    """Has the angle a leg along holes that lean like ``g``?"""
+    o, *legs = m["points"]
+    lean = math.radians(abs(g.slope))
+    return any(abs(abs(p[1] - o[1]) * math.cos(lean)
+                   - abs(p[0] - o[0]) * math.sin(lean))
+               < 1e-3 * math.dist(o, p) for p in legs)
 
 
 def _around(w: list):
@@ -370,18 +415,18 @@ def still_open(d, sheet: str) -> list:
     out += [{"kind": "z", "value": z} for z in u.zs[1:]
             if u.rank.open(u.z(z))]
     _holes(s, have, lambda m, sort: out.append(
-        {"kind": "position" if sort == "position" else m["kind"],
+        {"kind": sort if sort in ("position", "lean") else m["kind"],
          "value": m["value"]}))
     # a hole of which only the diameter is said: its depth and its sinks
-    told = [_beside(m) for m in have if m["kind"] == "hole"]
-    said = set()
+    said = []
     for g in s.groups:
-        b = s.bore(g.holes[0])
-        this = _beside({"value": g.diameter, **b})
-        if this in told or this in said or not any(this[2:]) or not any(
-                t[0] == this[0] for t in told):
+        told = [m for m in have if m["kind"] == "hole"
+                and s.group(m["hole"]).like(g)]
+        if not told or any(map(g.like, said)) or any(
+                "depth" in m or "sinks" in m for m in told):
             continue
-        said.add(this)
+        said.append(g)
+        b = g.bore()
         if "depth" in b:
             out.append({"kind": "hole_depth", "value": b["depth"]})
         out += [{"kind": "sink", "value": x["diameter"]}

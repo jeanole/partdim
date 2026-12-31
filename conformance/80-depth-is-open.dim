@@ -1,7 +1,8 @@
 // expect: ok
-// rule: where only the diameter of a hole is named, its depth and its sinks are open
+// rule: where only the diameter of a hole is named, its depth and its sinks are open; holes that differ in them are not counted together
 // part: sunk-holes.json
-// shows: d | hole | 6.8 | 6x ⌀6.8
+// shows: d | hole | 6.8 | 3x ⌀6.8
+// shows: d.2 | hole | 6.8 | 3x ⌀6.8
 // open: diameter 80, z 20, pitch_circle 60, around 120, around 120, around 60, hole_depth 12, sink 11
 partdim 0.2
 dim dia d

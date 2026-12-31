@@ -66,7 +66,8 @@ are listed. [`cover.part`](../examples/partup/cover.part) with
 [`cover.dim`](../examples/partup/cover.dim) is an example.
 
 This works for parts turned about the z axis, with holes along it, across it or slanted: plain, stepped,
-countersunk or blind. Holes that run past the axis, flats, bosses, freeform and spherical faces are not covered. The section found has
+countersunk or blind. Of a part with other faces too (flats, bosses, a handle, engraving, a hole past the
+axis) what turns is taken, and a warning says how many faces are left out. Without such faces the section has
 to have the volume of the solid; where it has not, or PartUp does not build the part, a warning says why and
 only the numbers are used. `--no-shape` leaves PartUp out.
 
@@ -200,7 +201,7 @@ note "Deburr all edges" on workshop
 A hole is named by a **frame** on its axis. `dim hole bolt_1` gives all about it: diameter and
 count, depth, sinks and thread, pitch circle or position, pitch: `4x ⌀6.0x15.0 / ⌀11.0x6.0` is four blind
 holes 15 deep with a counterbore ⌀11, 6 deep; `⌀11.0x90°` is a countersink; `4x M8 / ⌀6.8x12.0` a thread in a
-hole drilled 12 deep. `dim q: dia tap_1` is only its diameter, `dim h: tap_1 to
+hole drilled 12 deep. A slanted hole also gets its lean, the angle against the plane square to the axis. `dim q: dia tap_1` is only its diameter, `dim h: tap_1 to
 face` its distance from the frame `face`.
 
 `dim w: angle tap_1 to tap_2` is the angle between two holes in the end view. `up`, `down`, `left`

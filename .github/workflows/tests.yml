@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ".[partup]" pytest
+      - run: python -m pytest -q
+      - run: python conformance/run.py
+      # a tag names the version it holds
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: test "$TAG" = "v$(python -c 'import partdim; print(partdim.RELEASE)')"

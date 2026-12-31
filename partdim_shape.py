@@ -8,8 +8,11 @@ without a leading underscore is kept. Nothing here builds a solid.
 """
 from __future__ import annotations
 
+import copy
+import functools
 import math
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from partdim_expr import MAX_SIZE, PartError, TextError, work
 
@@ -63,12 +66,28 @@ class Group:
     angles: list
     thread: str | None = None
     even: bool = False
+    bore: Callable = field(default=dict, repr=False, compare=False)
 
     def like(self, other) -> bool:
-        """Bored alike, only elsewhere? The two of a mirrored pair are."""
-        return (self.axial == other.axial
-                and abs(self.diameter - other.diameter) < EQUAL
-                and abs(abs(self.slope) - abs(other.slope)) < 0.01)
+        """Bored alike, only elsewhere: as wide, as deep, with the same sinks
+        and thread? The two of a mirrored pair are."""
+        return self is other or (
+            self.axial == other.axial and self.thread == other.thread
+            and abs(self.diameter - other.diameter) < EQUAL
+            and abs(abs(self.slope) - abs(other.slope)) < 0.01
+            and _bored_alike(self.bore(), other.bore()))
+
+
+def _bored_alike(a: dict, b: dict) -> bool:
+    """The same depth and sinks, as :meth:`Shape.bore` tells them?"""
+    def sizes(x):
+        yield x.get("depth")
+        for sink in x.get("sinks", ()):
+            yield from (sink.get(k) for k in ("diameter", "depth", "angle"))
+    a, b = list(sizes(a)), list(sizes(b))
+    return len(a) == len(b) and all(
+        p is q if p is None or q is None else abs(p - q) < EQUAL
+        for p, q in zip(a, b))
 
 
 # --------------------------------------------------------- reading the data
@@ -200,7 +219,13 @@ class Shape:
     """What the part gives beside its values. ``profile`` may be ``None``:
     then only its named points are known, and what needs more says so."""
 
-    def __init__(self, frames=None, profile=None, holes=None, threads=None):
+    def __init__(self, frames=None, profile=None, holes=None, threads=None,
+                 unread=0):
+        if isinstance(unread, bool) or not isinstance(unread, int) \
+                or unread < 0:
+            raise wrong('"unread" is a number of faces')
+        self.unread = unread        # faces the section does not show
+        self.unsure = []            # names that may lie on one of those
         self.has_frames = frames is not None
         self.frames = {n: _frame(n, x) for n, x in _limited(
             {} if frames is None else frames, dict, "frames",
@@ -227,6 +252,7 @@ class Shape:
             (p[1], min(p[0], q[0]), max(p[0], q[0])) for p, q, b in self.edges
             if not b and abs(p[1] - q[1]) < SMALLEST]
         self.polygon = polygon(self.corners)
+        self._bores = {}
         self.groups = self._groups()
         self._at = {n: self.hole_at(f.origin, f.axis)
                     for n, f in self.frames.items()}
@@ -257,6 +283,7 @@ class Shape:
                 g = Group(h.axial, round(place, 3), round(slope, 3),
                           h.diameter, steps, h.blind, [], [], h.thread)
                 out.append(g)
+                g.bore = functools.partial(self.bore, i)
             g.holes.append(i)
             g.angles.append(angle)
         for g in out:
@@ -270,6 +297,38 @@ class Shape:
 
     def group(self, i: int) -> Group:
         return next(g for g in self.groups if i in g.holes)
+
+    def alike(self, g: Group) -> int:
+        """How many holes are bored like those of ``g``, all circles
+        together; one on the axis of the part is :meth:`centre_bore`."""
+        return sum(len(x.holes) for x in self.groups if x.like(g))
+
+    def centre_bore(self, g: Group) -> list:
+        """The steps ``(z0, r0, z1, r1)`` of a bore on the axis of the part
+        that is like the holes of ``g``. It belongs to the section, which
+        shows it as turned faces. Empty if there is none."""
+        if not g.axial or g.thread or not self.known:
+            return []
+        work(len(g.steps) * len(self.edges))
+        low, high = self.ends
+        out = []
+        for t0, r0, t1, r1 in self.holes[g.holes[0]].steps:
+            if abs(r0 - r1) < SMALLEST:     # a drill may run beyond the part
+                t0, t1 = max(t0, low), min(t1, high)
+            if t1 - t0 < SMALLEST:
+                continue
+            # counterclockwise the wall of a bore runs down
+            if not any(not b and max(math.dist(q, (r0, t0)),
+                                     math.dist(p, (r1, t1))) < EQUAL
+                       for p, q, b in self.edges):
+                return []
+            out.append((t0, r0, t1, r1))
+        if out and g.blind and min(out[0][1], out[-1][3]) > SMALLEST and not any(
+                r0 < SMALLEST and abs(r1 - r) < EQUAL and abs(z - t) < EQUAL
+                for z, r0, r1 in self.planes
+                for t, r in (out[0][:2], out[-1][2:])):
+            return []
+        return out
 
     def hole_at(self, origin, axis) -> int | None:
         """The hole on whose axis ``origin`` lies, along ``axis``; of two
@@ -302,6 +361,11 @@ class Shape:
         ``depth`` of a blind one, down to the end of the drilled cylinder,
         and ``sinks``, the wider steps from the mouth inwards, each with
         ``diameter`` and ``depth`` or ``angle``. Only what it has."""
+        if i not in self._bores:
+            self._bores[i] = self._bore(i)
+        return copy.deepcopy(self._bores[i])
+
+    def _bore(self, i: int) -> dict:
         h, out = self.holes[i], {}
         if h.thread:
             out["thread"] = h.thread
@@ -428,6 +492,10 @@ class Shape:
         if not axis and any(distance(p, *w, 0.0) < 0.001
                             for g in self.groups if g.axial
                             for w in self._walls(g)):
+            return
+        if self.unread:
+            if name not in self.unsure:
+                self.unsure.append(name)
             return
         raise TextError(rule="D10", code="off_shape", name=name, r=p[0],
                         z=p[1])

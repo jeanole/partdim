@@ -6,7 +6,7 @@
 // shows: holes.3 | around | 70 | (70.0°)
 // shows: between | around | 70 | 70.0°
 // shows: lean | hole | 4 | ⌀4.0
-// open: diameter 30, diameter 80, z 60, position 20, position 16.905, hole_depth 15, sink 8
+// open: diameter 30, diameter 80, z 60, position 20, position 16.905, hole 4, hole 4, lean 30.001
 partdim 0.2
 
 dim holes: angles around top, side, slanted

@@ -566,18 +566,76 @@ def test_a_rounded_edge_of_a_solid_is_an_arc(tmp_path, body, radius):
 
 
 @pytest.mark.parametrize("body, reason", [
-    ("sketch c on yz(-30) { q = move(circle(d:5), by:[3,10]) }\nx = cut(c)",
-     "runs past the z axis"),
-    ("sketch c on xy(10) { q = move(rect(10,60), by:[18,0]) }\nx = cut(c)",
-     "flat face"),
-    ("sketch c on xy(20) { q = move(circle(d:5), by:[10,0]) }\n"
-     "x = extrude(c, 4)", "that is no hole"),
     ("sketch c on xy(20) { q = move(circle(d:30), by:[8,0]) }\n"
      "x = cut(c, depth: 5)", "mm³|no hole"),
     ("x = nonsense(1)", "does not build")])
 def test_what_is_no_turned_part_gives_no_shape(tmp_path, body, reason):
     with pytest.raises(partdim_partup.NoShape, match=reason):
         solid(DISC + body, tmp_path)
+
+
+@pytest.mark.parametrize("body, unread", [
+    ("sketch c on yz(-30) { q = move(circle(d:5), by:[3,10]) }\nx = cut(c)",
+     1),                                # a hole past the axis
+    ("sketch c on xy(10) { q = move(rect(10,60), by:[18,0]) }\nx = cut(c)",
+     1),                                # a flat
+    ("sketch c on xy(20) { q = move(circle(d:5), by:[10,0]) }\n"
+     "x = extrude(c, 4)", 1)])          # a boss
+def test_what_does_not_turn_is_left_out_and_said(tmp_path, body, unread):
+    out = solid(DISC + body, tmp_path)
+    assert out["unread"] >= unread and not out["holes"]
+    assert max(r for r, _z, _b in out["profile"]) == 20
+    d = partdim.read("partdim 0.2\nextra auto", **out)
+    assert [w.code for w in d.warnings] == ["partial"]
+    assert "⌀40.0" in [m["printed"] for m in d.added["workshop"]]
+    with pytest.raises(partdim_partup.NoShape):     # strictly, it is no shape
+        exe = partdim_partup.program()
+        partdim_partup.turned(partdim_partup._run(
+            exe, next(tmp_path.glob("*.part")), None))
+
+
+def test_the_corner_of_a_pocket_is_no_hole():
+    corner = {"area_mm2": math.pi * 3 * 5 / 2, "axial_span_mm": [0, 5],
+              "axis": [0, 0, 1], "center_mm": [12, 0, 2], "radius_mm": 3,
+              "sense": "concave"}
+    data = FACES | {"cylinders": [*(
+        {"area_mm2": 1e9, **f} for f in FACES["cylinders"]), corner],
+        "counts": FACES["counts"] | {
+            "cylinders": len(FACES["cylinders"]) + 1}}
+    out = partdim_partup.turned(data, partial=True)
+    assert out["unread"] == 1 and not out["holes"]
+
+
+@pytest.mark.parametrize("key", ["values", "points", "tolerances"])
+@pytest.mark.parametrize("bad", [1, "x", [[1, 2]]])
+def test_data_of_the_wrong_sort_is_refused(key, bad):
+    with pytest.raises(PartError, match=f'"{key}" is an object of names'):
+        partdim.read("partdim 0.2", **{key: bad})
+
+
+def test_the_release_is_named_once():
+    import tomllib
+    data = tomllib.loads((HERE / "pyproject.toml").read_text("utf-8"))
+    assert data["project"]["version"] == partdim.RELEASE
+    assert f"Version {partdim.RELEASE}," in (HERE / "README.md").read_text(
+        "utf-8")
+
+
+@pytest.mark.parametrize("value, tolerance, digits", [
+    (30, None, 1), (1.25, None, 2), (13.862, None, 1), (0.1634, None, 2),
+    (0.025, None, 3), (0.5, None, 1), (13.862, {"fit": "H7"}, 3),
+    (30, {"fit": "H7"}, 1), (13.862, {"plus": 0.1, "minus": 0}, 1),
+    (13.862, {"plus": 0.05, "minus": 0.05}, 2)])
+def test_how_many_decimals(value, tolerance, digits):
+    assert partdim.decimals(value, tolerance) == digits
+
+
+def test_a_hole_is_not_counted_with_a_shaft_of_its_size():
+    d = partdim.read("partdim 0.2\ndim dia d", {"d": 6}, profile=[
+        [0, 0], [20, 0], [20, 5], [3, 5], [3, 9], [0, 9]], holes=[
+        {"origin": [10, 0, 0], "axis": [0, 0, 1], "steps": [[0, 3, 5, 3]]}])
+    assert [(m["name"], m["kind"], m["printed"]) for m in d.dimensions] == [
+        ("d", "hole", "⌀6.0"), ("d.2", "diameter", "⌀6.0")]
 
 
 def test_deviations_do_not_keep_partup_from_the_solid(tmp_path):

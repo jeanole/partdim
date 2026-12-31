@@ -1,0 +1,11 @@
+// expect: ok
+// rule: extra auto counts it as well, and gives its diameter once
+// part: bored-plate.json
+// adds: auto.d1 | diameter | 100 | ⌀100.0
+// adds: auto.l1 | length | 8 | 8.0
+// adds: auto.hole1 | hole | 10 | 4x ⌀10.0
+// adds: auto.circle1 | pitch_circle | 60 | ⌀60.0
+// adds: auto.pitch1 | around | 120 | 120.0°
+// open:
+partdim 0.2
+extra auto
