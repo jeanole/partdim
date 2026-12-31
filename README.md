@@ -197,7 +197,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.2.1, early: the language may still change.
+Version 0.2.2, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 61 cases; `run.py` meets
@@ -212,6 +212,10 @@ Version 0.2.1, early: the language may still change.
   visible edges were added.
 - **Not covered:** parts that are not turned, and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.2.2:** a tolerance of a `.part` file stands only at the face it holds for (0.2.1 could print
+a fit at another diameter if the names matched), `{material}` and `{bolts.thread}` come from the
+part, and inputs PartUp refuses, such as one given twice, are refused here, too.
 
 **New in 0.2.1:** a text at a size looked up by its value (`dim dia da "%%c<> ground"`), tables with
 columns, the shape of a `.part` file from PartUp, whole numbers for a count given with `--set`. Files

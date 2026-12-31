@@ -649,6 +649,88 @@ part "R" {
     assert d.dimensions[0]["tolerance"]["plus"] == 0.1 and not d.warnings
 
 
+def test_deviations_may_hold_brackets_and_comments(tmp_path):
+    partup()
+    f = tmp_path / "x.dim"
+    f.write_text("partdim 0.2\ndim dia d")
+    for size in ("plus: max(0.1, (0.2 + 0.1)), minus: 0",
+                 "// not (\n plus: 0.3, minus: 0"):
+        f.with_suffix(".part").write_text(
+            BORED % f"tolerance d = size(bore.wall, {size})")
+        d = partdim_cli.read(f)
+        assert d.dimensions[0]["tolerance"]["plus"] == pytest.approx(0.3)
+        assert not d.warnings
+
+
+def test_a_number_for_an_unread_let_keeps_the_shape(tmp_path):
+    partup()
+    f = tmp_path / "x.dim"
+    f.write_text('partdim 0.2\ndim dia d\nnote "{r}"')
+    f.with_suffix(".part").write_text(BORED % "let r = [1, 2]")
+    d = partdim_cli.read(f, overrides={"r": 3.0})
+    assert d.notes[0]["text"] == "3.0" and not d.warnings
+
+
+@pytest.mark.parametrize("line, reason", [
+    ("param d = 40 mm", "exists already"), ("let d = 4", "exists already"),
+    ("let r = [1]\nlet r = 2", "exists already"),
+    ("param x: length = 5 deg", "unit of angle"),
+    ("param x: count = 5 mm", "unit of length"),
+    ("param x: length = 5 mm in 1 deg..9 mm", "unit of angle"),
+    ("param x: length = 5 mm in 1..9 kg", "unit of mass")])
+def test_what_partup_refuses_is_no_input(tmp_path, line, reason):
+    part = f'partdown 3\npart "P" {{\nparam d = 50 mm\n{line}\n}}'
+    with pytest.raises(TextError, match=f"{reason}.*D24"):
+        partdim_partdown.values(part)
+    if exe := partdim_partup.program():
+        f = tmp_path / "x.part"
+        f.write_text(part)
+        assert subprocess.run([exe, "check", str(f)],
+                              capture_output=True).returncode
+
+
+def test_a_half_is_not_rounded():
+    values, _, _ = partdim_partdown.values(
+        'partdown 3\npart "P" { let a = round(4.5) let b = round(4.6) }')
+    assert values == {"b": 5} and "half" in values.unread["a"]
+
+
+def test_names_that_are_words_elsewhere():
+    values = {"class": 5, "is": 1, "True": 7, "t": [{"from": 2}]}
+    d = partdim.read("""partdim 0.2
+point A = [class + is, True]
+point B = [t[0].from, len(t[from: 2])]
+note "x" when "class" == "class" and class > 4""", values)
+    assert d.points == {"A": (6, 7), "B": (2, 1)} and d.notes
+    with pytest.raises(TextError, match="word of the language"):
+        partdim.read("partdim 0.2\npoint A = [true, 0]", {"true": 5})
+    with pytest.raises(TextError, match='"lambda" is not known'):
+        partdim.read("partdim 0.2\npoint A = [lambda, 0]", {})
+
+
+def test_a_table_of_each_sheet_has_its_own_columns():
+    d = partdim.read("""partdim 0.2
+table t "T" columns "A|B" on workshop
+table t "T" columns "A" on customer
+row t "1|2" on workshop
+row t "1" on customer
+table u "U" on workshop
+row u "lost" on customer""", {})
+    assert [[r["cells"] for r in t["rows"]] for t in d.tables] == [
+        [["1", "2"]], [["1"]], []]
+    assert len(d.warnings) == 1 and "stands on no sheet" in d.warnings[0]
+
+
+def test_files_of_a_windows_editor(tmp_path, capsys):
+    f = tmp_path / "x.dim"
+    f.write_text("partdim 0.2\nnote \"{d:g}\"", "utf-8-sig")
+    f.with_suffix(".part").write_text(BORED % "", "utf-8-sig")
+    assert partdim_cli.read(f).notes[0]["text"] == "50"
+    f.write_bytes(b'partdim 0.2\nnote "\xfc"')
+    assert partdim_cli.main([str(f)]) == 1
+    assert "x.dim: this is no UTF-8 text" in capsys.readouterr().err
+
+
 def test_material_and_thread_come_from_the_part():
     part = """partdown 3
 part "P" {

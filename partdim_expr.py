@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import keyword
 import math
 import operator
 import re
@@ -108,11 +109,11 @@ def limited(f):
 
 class Values(dict):
     """Names with their values; ``unread`` names those that exist but could
-    not be read, with the reason."""
+    not be read, with the reason, ``lets`` those given in their place."""
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        self.unread = {}
+        self.unread, self.lets = {}, set()
 
 
 class Table(list):
@@ -221,6 +222,10 @@ _COMPARE = {ast.Lt: operator.lt, ast.LtE: operator.le,
             ast.Gt: operator.gt, ast.GtE: operator.ge,
             ast.Eq: operator.eq, ast.NotEq: operator.ne,
             ast.In: _in, ast.NotIn: lambda a, b: not _in(a, b)}
+_MARK = "word_of_python_"
+_FOREIGN = re.compile(r""""[^"]*"|'[^']*'|\b(?:""" + "|".join(sorted(
+    set(keyword.kwlist) - {"and", "or", "not", "if", "else", "for", "in"}))
+    + r")\b")
 _CONSTANTS = {"none": None, "true": True, "false": False}
 
 # what an expression may call; angles in degrees
@@ -296,6 +301,9 @@ def compute(expression: str, values, functions=FUNCTIONS):
             return n.value
         if k is ast.Name:
             if n.id in _CONSTANTS:
+                if n.id in values:
+                    raise TextError(f'"{n.id}" is a word of the language and '
+                                    "a value of the part", "D02")
                 return _CONSTANTS[n.id]
             if n.id not in values:
                 raise _unknown(n.id, values)
@@ -391,7 +399,15 @@ def _parse(expression: str):
 
 @functools.lru_cache(1024)
 def _kept(expression: str):
-    return ast.parse(expression, mode="eval").body
+    # a name that is a word of Python (class, is, True) is none of PartDim
+    tree = ast.parse(_FOREIGN.sub(
+        lambda m: m[0] if m[0][0] in "\"'" else _MARK + m[0], expression),
+        mode="eval").body
+    for n in ast.walk(tree):
+        for key in ("id", "attr"):
+            if (name := getattr(n, key, "")).startswith(_MARK):
+                setattr(n, key, name[len(_MARK):])
+    return tree
 
 
 def fill(text: str, values) -> str:

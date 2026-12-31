@@ -29,6 +29,14 @@ def _number(text: str):
         return text
 
 
+def _text(path: pathlib.Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise PartError(f"{path.name}: this is no UTF-8 text ({e.reason} at "
+                        f"byte {e.start})", "D24") from None
+
+
 def part_of(sheet: pathlib.Path) -> pathlib.Path:
     """The part a drawing belongs to: the file of the same name beside it."""
     beside = [sheet.with_suffix(s) for s in (".part", ".json")]
@@ -42,7 +50,7 @@ def part_of(sheet: pathlib.Path) -> pathlib.Path:
 def read_part(path: pathlib.Path, overrides: dict | None = None) -> tuple:
     """``(data, warnings)`` of a Partdown or JSON file: ``data`` holds the
     arguments of :func:`partdim.read`."""
-    text, overrides = path.read_text(encoding="utf-8"), overrides or {}
+    text, overrides = _text(path), overrides or {}
     if path.suffix != ".json":
         values, tolerances, warnings = partdim_partdown.values(text, overrides)
         return {"values": values, "tolerances": tolerances}, warnings
@@ -91,18 +99,22 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
     """The drawing in the file ``sheet`` with the numbers of its part, and with
     the shape PartUp builds of a ``.part`` unless ``shape`` is false."""
     sheet = pathlib.Path(sheet)
-    text = sheet.read_text(encoding="utf-8")
+    text = _text(sheet)
     part = pathlib.Path(part) if part else part_of(sheet)
     data, warnings = read_part(part, overrides)
     reason = ""
     if shape and part.suffix != ".json" and next(
             (line for _nr, line in statements(text)), "") != "partdim 0.1":
         try:
-            data |= partdim_partup.shape(part, overrides)
+            # a number given for a "let" is for this side only: PartUp
+            # computes it itself
+            inputs = {n: x for n, x in (overrides or {}).items()
+                      if n not in data["values"].lets}
+            data |= partdim_partup.shape(part, inputs)
             # PartUp says for which face a tolerance holds, the text of the
             # part only which feature it names
             where, unknown = partdim_partup.places(
-                part, data["tolerances"], overrides)
+                part, data["tolerances"], inputs)
             data["tolerances"] = {n: t | where.get(n, {})
                                   for n, t in data["tolerances"].items()}
             warnings += [f'the tolerance "{n}" is not checked against its '

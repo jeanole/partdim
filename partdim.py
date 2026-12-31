@@ -210,6 +210,14 @@ def _row(d, m, sheet, _detail) -> None:
         raise TextError(f'there is no table "{m[1]}" yet: first '
                         f'table {m[1]} "Title"', "D02")
     _full([r for t in d.tables for r in t["rows"]], MAX_ROWS, "rows")
+    # a table may stand on each sheet, with columns of its own
+    here = [t for t in tables if None in (sheet, t["sheet"])
+            or t["sheet"] == sheet]
+    if not here:
+        d.warnings.append(f'a row of the table "{m[1]}" stands on no sheet: '
+                          f"the table is on {tables[0]['sheet']}, the row on "
+                          f"{sheet}")
+    tables = here
     text, cells = fill(m[2], d.values), _cells(d, m[2])
     for t in tables:
         if t["columns"] and len(cells) != len(t["columns"]):

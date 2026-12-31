@@ -8,6 +8,7 @@ no shape, and :class:`NoShape` says why.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import math
 import os
@@ -24,9 +25,11 @@ MAX_PLACES = 40             # tolerances looked for, each a run of PartUp
 # The tolerance of a size does not change the solid, and PartUp builds no part
 # that has deviations: it gets the text without any. Comments and strings come
 # first, for what stands in them is none.
-SIZES = re.compile(r"""//[^\n]*|"(?:\\.|[^"\\\n])*"
+OUTSIDE = r'//[^\n]*|"(?:\\.|[^"\\\n])*"'
+SIZES = re.compile(OUTSIDE + r"""
     |\btolerance\s+(?P<name>\w+)\s*=\s*size\s*\(\s*(?P<face>\w+\s*\.\s*\w+)
-     (?:[^()"]|"[^"\n]*"|\([^()]*\))*\)""", re.X)
+    """, re.X)
+BRACKETS = re.compile(OUTSIDE + r"|[()]")
 
 
 class NoShape(Exception):
@@ -52,24 +55,29 @@ def places(part, tolerances: dict, overrides: dict | None = None) -> tuple:
     for, as ``{"size": [r, z]}`` or, for a hole beside the axis, ``{"hole":
     diameter}``; and why it is not known of the others. PartUp puts a fit on
     its face but not its name: it is asked for one tolerance at a time."""
-    exe, where, unknown = program(), {}, {}
-    faces = None
-    for name, t in tolerances.items():
-        if len(where) + len(unknown) >= MAX_PLACES:
-            unknown[name] = f"only {MAX_PLACES} are looked for"
-            continue
-        try:
-            if faces is None:
-                faces = {f["face_id"]: f for f in _run(
-                    exe, part, overrides)["cylinders"]}
-            found = _run(exe, part, overrides, name, t.get("fit"))
-            ids = {i for x in found["pmi"]["dimensions"] for i in x["faces"]}
-            where[name] = _place([faces[i] for i in ids])
-        except NoShape as e:
-            unknown[name] = str(e)
-        except (KeyError, IndexError, TypeError, ValueError) as e:
-            unknown[name] = ("this version of PartUp describes tolerances "
-                             f"differently ({type(e).__name__}: {e})")
+    exe, where = program(), {}
+    names = list(tolerances)
+    unknown = {n: f"only {MAX_PLACES} are looked for"
+               for n in names[MAX_PLACES:]}
+    if not names:
+        return where, unknown
+
+    def place(name):
+        found = _run(exe, part, overrides, name, tolerances[name].get("fit"))
+        ids = {i for x in found["pmi"]["dimensions"] for i in x["faces"]}
+        return _place([faces[i] for i in ids])
+    faces = {f["face_id"]: f
+             for f in _run(exe, part, overrides)["cylinders"]}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for name, at in [(n, pool.submit(place, n))
+                         for n in names[:MAX_PLACES]]:
+            try:
+                where[name] = at.result()
+            except NoShape as e:
+                unknown[name] = str(e)
+            except (KeyError, IndexError, TypeError, ValueError) as e:
+                unknown[name] = ("this version of PartUp describes tolerances "
+                                 f"differently ({type(e).__name__}: {e})")
     return where, unknown
 
 
@@ -88,24 +96,36 @@ def _run(exe: str, part, overrides: dict | None, name=None, fit=None) -> dict:
     ``name`` the tolerance of this name stays, as this ``fit`` or, if it has
     deviations, as any fit its face can have."""
     part = pathlib.Path(part).resolve()
-    text = part.read_text(encoding="utf-8")
-
-    def without(m):
-        if not m["name"]:
-            return m[0]
-        if m["name"] == name:
-            some = "H7" if m["face"].endswith("wall") else "h7"
-            return (f'tolerance {name} = size({m["face"]}, '
-                    f'fit: "{fit or some}")')
-        return re.sub(r"[^\n]", " ", m[0])
+    text = part.read_text(encoding="utf-8-sig")
     with tempfile.TemporaryDirectory() as folder:
         folder = pathlib.Path(folder)
         _with_imports(part, text, folder, {part})
         copy = folder / part.name
-        copy.write_text(SIZES.sub(without, text), encoding="utf-8")
+        copy.write_text(_without_sizes(text, name, fit), encoding="utf-8")
         return _ask(exe, [*(("survey",) if name else ("inspect", "--limit",
                                                       "0")), str(copy)],
                     overrides or {})
+
+
+def _without_sizes(text: str, name=None, fit=None) -> str:
+    out, at = [], 0
+    while m := SIZES.search(text, at):
+        out.append(text[at:m.start()])
+        at = m.end()
+        if not m["name"]:
+            out.append(m[0])
+            continue
+        depth = 1                       # to the bracket that ends "size("
+        while depth and (b := BRACKETS.search(text, at)):
+            at = b.end()
+            depth += {"(": 1, ")": -1}.get(b[0], 0)
+        if m["name"] == name:
+            some = "H7" if m["face"].endswith("wall") else "h7"
+            out.append(f'tolerance {name} = size({m["face"]}, '
+                       f'fit: "{fit or some}")')
+        else:                           # the lines keep their numbers
+            out.append("\n" * text.count("\n", m.start(), at) or " ")
+    return "".join(out) + text[at:]
 
 
 def _with_imports(part, text: str, folder, seen: set) -> None:
@@ -121,7 +141,7 @@ def _with_imports(part, text: str, folder, seen: set) -> None:
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(f, to)
         if f.suffix == ".part":
-            _with_imports(f, f.read_text(encoding="utf-8"), to.parent, seen)
+            _with_imports(f, f.read_text(encoding="utf-8-sig"), to.parent, seen)
 
 
 def _ask(exe: str, what: list, overrides: dict) -> dict:

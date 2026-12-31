@@ -104,7 +104,8 @@ The command also reads a Partdown 2 or Partdown 3 file, and nothing of it but th
   `NAME.thread`, unless a number of the part has the name.
 
 A `let` that is no such number is unread: using it is an error, and a dimension of its name
-is a warning, because it could not be compared. Other tolerances are a warning. The part is not
+is a warning, because it could not be compared. A name given twice, a unit of another kind than the
+input (`param x: length = 5 deg`) are refused, and `round` of a half is unread, as in PartUp. Other tolerances are a warning. The part is not
 checked. A word in the place of a unit that is none in
 the version of the part (`1 inch` in Partdown 2) and a file of more than 500 000 characters are
 refused. Masses are in grams.

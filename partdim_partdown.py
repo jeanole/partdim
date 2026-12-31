@@ -27,13 +27,23 @@ TOKEN = re.compile(r"""\s+|//[^\n]*
 UNITS = {"2": {"mm": 1.0, "cm": 10.0, "m": 1000.0, "deg": 1.0,
                "rad": math.degrees(1), "g": 1.0, "kg": 1000.0}}
 UNITS["3"] = UNITS["2"] | {"inch": 25.4}
+KINDS = {"mm": "length", "cm": "length", "m": "length", "inch": "length",
+         "deg": "angle", "rad": "angle", "g": "mass", "kg": "mass"}
 # what begins a statement of a part, beside ``NAME = …``
 STATEMENTS = {"param", "let", "sketch", "frame", "use", "check", "datum",
               "tolerance", "material", "planned", "com", "mass", "color",
               "designation", "bought", "made", "or"}
+
+
+def _round(x):
+    if x % 1 == 0.5:                    # PartUp builds no such part
+        raise ValueError("Partdown does not say where a half is rounded to")
+    return round(x)
+
+
 FUNCTIONS = {k: COMPUTED[k] for k in
-             ("sin", "cos", "tan", "atan", "sqrt", "abs", "min", "max",
-              "round")} | {
+             ("sin", "cos", "tan", "atan", "sqrt", "abs", "min", "max")} | {
+    "round": _round,
     "asin": lambda x: math.degrees(math.asin(x)),
     "acos": lambda x: math.degrees(math.acos(x)),
     "atan2": lambda y, x: math.degrees(math.atan2(y, x)),
@@ -186,6 +196,10 @@ def values(text: str, overrides: dict | None = None) -> tuple:
     name with ``thread``."""
     r, out = _Reader(text), Values()
     given, computed = dict(overrides or {}), set()
+
+    def new(name):
+        if name in out or name in out.unread:
+            raise _wrong(r.line(), f'"{name}" exists already')
     tolerances, warnings, said = {}, [], {}
     if r.peek() != ("name", "partdown") or r.peek(1)[1] not in UNITS:
         raise TextError('the part begins neither with "partdown 2" nor with '
@@ -214,11 +228,13 @@ def values(text: str, overrides: dict | None = None) -> tuple:
             continue
         after = r.peek(1)[1]
         if word == "param" and after in (":", "="):
+            new(r.peek()[1])
             name, value = _param(r, out, given)
             out[name] = value
         elif word == "let" and after == "=":
             name = r.next()[1]
             r.i += 1
+            new(name)
             _let(r, name, out, given, computed)
         elif word == "tolerance" and after == "=":
             name = r.next()[1]
@@ -269,6 +285,7 @@ def _param(r: _Reader, out: dict, given: dict) -> tuple:
     r.want("=")
     line, start = r.line(), r.i
     value, low, high = r.number(out, ("in",)), None, None
+    _of_kind(r, name, kind, start, line)
     if not kind and not r.literal(start):
         raise _wrong(line, f'"{name}" needs a kind (: length) or one number '
                      "with a unit")
@@ -276,10 +293,12 @@ def _param(r: _Reader, out: dict, given: dict) -> tuple:
         r.next()
         start = r.i
         low = r.number(out)
+        _of_kind(r, name, kind, start, line)
         bare = r.literal(start) == ""
         r.want("..")
         start = r.i
         high = r.number(out)
+        _of_kind(r, name, kind, start, line)
         if bare:                                    # 1..2 cm is 1 cm..2 cm
             low *= r.units.get(r.literal(start), 1)
     if name in given:
@@ -297,6 +316,13 @@ def _param(r: _Reader, out: dict, given: dict) -> tuple:
     return name, int(value) if kind == "count" else value
 
 
+def _of_kind(r: _Reader, name: str, kind, start: int, line: int) -> None:
+    unit = r.literal(start)
+    if kind and unit and KINDS[unit] != kind:
+        raise _wrong(line, f'"{name}" is of the kind {kind}, "{unit}" is a '
+                     f"unit of {KINDS[unit]}")
+
+
 def _let(r: _Reader, name: str, out: Values, given: dict, computed: set):
     text, reason = r.expression()
     if text is not None:
@@ -308,6 +334,7 @@ def _let(r: _Reader, name: str, out: Values, given: dict, computed: set):
             reason = e.message
     if name in given:
         out[name] = given[name]
+        out.lets.add(name)
     else:
         out.unread[name] = reason
 
