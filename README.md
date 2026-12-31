@@ -40,6 +40,14 @@ dimensions, lines, notes and tables of a drawing
 [Reference](docs/reference.md) · [Card for agents](docs/cheatsheet.md) ·
 [Specification](SPEC.md) · [Open questions](docs/open-questions.md)
 
+## What it is for
+
+PartDim brings the dimensions its text names onto the drawing of the part, exactly those and at the
+right place. What it checks serves that: a named dimension has to fit the part. Whether the drawing
+is complete is not its job but the author's. `open` is a hint and no promise: it does not list,
+for example, the depth or the countersink of a hole. `extra auto` adds dimensions only where the
+text asks for it.
+
 ## Why
 
 - **Text CAD stops before the drawing.** Languages such as Partdown describe a solid in text

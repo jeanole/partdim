@@ -4,6 +4,10 @@ PartDim is a small text language that says *what* the drawing of a turned part s
 which sizes, holes, notes and tables. It does not say where a dimension line goes; the
 program that draws decides that.
 
+Its task is to bring the dimensions the text names onto the drawing, exactly those and at the
+right place. The rules of [section 8](#8-rules) serve that. Whether a drawing is complete is the
+author's to decide, not PartDim's.
+
 This page defines the language. What the tool in this repository does not do is said
 where it matters and listed in [section 10](#10-not-implemented-not-covered).
 
@@ -258,7 +262,8 @@ both. The same name may stand once on each. `point` and `flow` take no sheet.
 2. `extra auto` adds what is still open. An added dimension never repeats a named one and never
    closes a chain. Added ones are named `auto.d1`, `auto.l1`, `auto.chamfer1`, `auto.r1`,
    `auto.hole1`, `auto.circle1`, `auto.position1`, `auto.pitch1`, `auto.angle1`.
-3. Sizes nothing determines are listed as `open`, not printed on the sheet.
+3. Sizes nothing determines are listed as `open`, not printed on the sheet. That is a hint, not a
+   check that the drawing is complete: the depth, steps and countersink of a hole are not in it.
 4. The same text and data always give the same dimensions.
 
 What is added, in this order: each turned diameter once, the overall length, chamfers up to
