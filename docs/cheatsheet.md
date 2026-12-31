@@ -1,6 +1,7 @@
 # PartDim on one page
 
-For agents and for people in a hurry. Details: [reference](reference.md).
+For agents and for people in a hurry. Details: [reference](reference.md). This is version 0.2; for parts that are not
+turned and views of one's own see the draft [0.3](../SPEC-0.3.md).
 
 PartDim is a file that names what the drawing of a turned part shows. It stands beside the file of the
 part and uses the names of its values. The axis runs horizontally; lengths in mm, angles in degrees.

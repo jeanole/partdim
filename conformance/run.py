@@ -53,10 +53,28 @@ class Own:
 
     def read(self, text, part, inputs):
         data, warnings = self.cli.read_part(part, inputs)
+        if self.cli.is_views(text):
+            return self.views(text, data)
         d = self.partdim.read(text, **data)
         d.warnings += warnings
         return json.loads(json.dumps({
             k: getattr(d, k) for k in self.cli.RESULT}))
+
+
+    def views(self, text, data):
+        """A text of version 0.3 is read for one sheet at a time."""
+        out = {"dimensions": [], "tables": [], "notes": [], "added": {},
+               "open": None, "warnings": []}
+        for s in SHEETS:
+            d = self.cli.views_of(text, data, s)
+            for key in ("dimensions", "notes"):
+                out[key] += [{**m, "sheet": s} for m in getattr(d, key)]
+            out["tables"] += [{**t, "sheet": s, "rows": [
+                {"text": " | ".join(r), "cells": r} for r in t["rows"]]}
+                for t in d.tables]
+            out["warnings"] += [w for w in d.warnings
+                                if w not in out["warnings"]]
+        return json.loads(json.dumps(out))
 
 
 def tolerance(t) -> str:

@@ -1,0 +1,8 @@
+// expect: error D02
+// rule: what is dimensioned needs a view
+// part: block.json
+partdim 0.3
+point A = [0, 0, 0]
+point B = [80, 0, 0]
+point H = [0, 0, 60]
+dim l: A to B below

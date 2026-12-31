@@ -1,0 +1,6 @@
+// expect: error D06
+// rule: front stands once, before the first view
+// part: block.json
+partdim 0.3
+view F = look(from: front)
+front from top

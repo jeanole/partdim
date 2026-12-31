@@ -20,7 +20,8 @@ def _unread(p: dict) -> str:
 
 MESSAGES = {
     # the text: its lines, blocks and statements
-    "header": 'a PartDim file begins with "partdim 0.2" (or "partdim 0.1")',
+    "header": 'a PartDim file begins with "partdim 0.2" (or "partdim 0.1"; '
+              '"partdim 0.3" is read by partdim_views.read)',
     "text_long": "the text has more than {limit} lines",
     "statement_long": "more than {limit} characters",
     "statement_open": "the statement does not end",
@@ -68,6 +69,26 @@ MESSAGES = {
     "message_long": "the text is too long",
     "number": "{what}: {value!r} is no number up to {limit:g}",
     "point": "a point is [r, z], two numbers",
+    # version 0.3: views (partdim_views)
+    "header_views": 'here a file begins with "partdim 0.3"',
+    "view_first": 'there is no view yet: first view S = section(from: front)',
+    "view": 'there is no view "{name}" yet',
+    "front_once": '"front" stands once, before the first view',
+    "place_2_3": "{what} has two numbers [r, z] or three [x, y, z]",
+    "plane_point": '"on" takes a point [u, v]',
+    "direction": "a direction is x, y or z, a frame, or [x, y, z] as in "
+                 "Partdown; a view may also look from front, back, left, "
+                 "right, top or bottom",
+    "up_along": "what is up may not run along the view",
+    "detail_detail": "a detail of a detail",
+    "tolerance_text": '"{name}" states a tolerance: it belongs to the part, '
+                      "the dimension of its name prints it",
+    "hole_none": 'the part has no hole at "{name}"',
+    "axis_aslant": '"{name}": the view {view} looks at the axis at a slant',
+    "foreshortened": '"{name}": the view {view} shows {shown:.2f} of '
+                     "{length:.2f} mm, foreshortened",
+    "mark_aslant": "the section {name} does not stand square to the view "
+                   "{view}",
     # what a statement names or says
     "sheet": 'there is no sheet "{name}": on workshop or on customer',
     "exists": 'the {what} "{name}" exists already',

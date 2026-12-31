@@ -397,7 +397,8 @@ def test_every_example_reads(path):
 
 # ---------------------------------------------------------- the pages
 
-PAGES = [HERE / "README.md", HERE / "SPEC.md", *(HERE / "docs").glob("*.md")]
+PAGES = [HERE / "README.md", HERE / "SPEC.md", HERE / "SPEC-0.3.md",
+         *(HERE / "docs").glob("*.md")]
 BLOCKS = [(p, m[1], m[2]) for p in PAGES for m in
           re.finditer(r"^```(\w*)\n(.*?)^```$", p.read_text("utf-8"),
                       re.M | re.S)]

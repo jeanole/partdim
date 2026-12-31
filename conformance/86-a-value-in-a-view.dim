@@ -1,0 +1,9 @@
+// expect: error D01
+// rule: a dimension named like a value measures it, in a view too
+// part: block.json
+partdim 0.3
+point A = [0, 0, 0]
+point B = [80, 0, 0]
+point H = [0, 0, 60]
+view F = look(from: front)
+dim l: A to H left in F

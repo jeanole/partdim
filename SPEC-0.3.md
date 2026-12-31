@@ -1,0 +1,161 @@
+# PartDim 0.3 (draft)
+
+[0.2](SPEC.md) dimensions a turned part in a fixed set of views. 0.3 says **which views
+a drawing has**, where their details and sections lie, and what is dimensioned
+in each, for any part, turned or not. Expressions, blocks (`when`, `each`) and placeholders are
+those of 0.2. A file that begins with `partdim 0.2` stays one and is read as before; `dim NAME`,
+`extra auto`, `chamfer` and the list of open sizes are only in 0.2 so far.
+
+This is a draft: a later release may change it. Complete files are
+[`bracket.dim`](examples/views/bracket.dim) and [`bush.dim`](examples/views/bush.dim).
+
+The views are projected from the part's solid by the program that draws. A text never draws a
+contour; it names places on one.
+
+## Views
+
+```
+partdim 0.3
+front from left up y
+
+view F = look(from: front)
+view L = look(from: left, beside: F)
+view A = section(from: right, through: O, mark: F)
+view Z = detail(of: A, at: K, d: 8, scale: 10)
+```
+
+- **Directions are Partdown's.** `front` looks at the part from -y, `back` from
+  +y, `left` from -x, `right` from +x, each with z up; `top` from +z with y up,
+  `bottom` from -z. Any other direction is an axis `x`, `y`, `z`, a vector
+  `[a, b, c]`, or a frame, which stands for its z axis. Up is +z, along z what
+  `top` and `bottom` have, unless `up:` says otherwise.
+- **`front from … up …`** states another front view, once, before the first
+  view, where Partdown's would show the part end-on or standing: a bend, a
+  turned part drawn lying. Names in this statement are Partdown's; the six
+  names after it are told from it. Either part may be left out (`front up x`).
+  It belongs to the part, not to one drawing: another tool that chooses its own
+  views can turn the part by it.
+- **`look`** is seen from a direction. `turn:` turns the view about z, in
+  degrees.
+- **`section`** cuts square to that direction through a point. `mark: F` draws
+  the section line and its letters on view F. `behind: false` leaves out what
+  stands behind the cut.
+- **`detail`** enlarges the ink in a circle of diameter `d` round `at`. The
+  scale is chosen from 2, 2.5, 5, 10, 20, 50, 100 unless given.
+- `title:`, `beside:`, `under:`, `hidden:` on any of them.
+
+## Places
+
+`point P = [x, y, z]`, or `[u, v] on PLANE` with a plane written as Partdown
+writes that of a sketch: `xy`, `xz`, `yz`, moved along its normal `yz(3)`, a
+frame, or `place(…)`. `[r, z]` alone is a place of the half section, which is
+the plane `yz`.
+
+`frame f = place(origin: O, z: [cos(w), sin(w), 0], x: [-sin(w), cos(w), 0])`
+is Partdown's too: z is the normal, x is made square to it, y is z × x; without
+`x:` it is the global x, near that axis the global y. The one above is the half
+section turned by w about z. Frames of the part (its ports, its bends) are
+places too, and carry a direction. `let n = …` names a value.
+
+## What stands in a view
+
+```
+dim l: A to B below "<> mm" in F
+dim d: dia P about bore in A
+dim r: radius P about C in Z
+dim b: hole bolt in F
+dim w: angle P from Q to R in F
+axis A to B            axis A to B about M        axis ring(d: k) in F
+line thin A to B in F  line hidden A to B in F
+note "text" at P in F  finish P ra 0.8 "text" in Z
+                       finish P ra 3.2 to 6.3 in F
+lettering text("SN 7", height: 2.5, at: P) in F
+table t "Title" columns "a | b"                   row t "1 | 2"
+```
+
+`hole FRAME` says what `dim hole` of 0.2 says of the hole there: its
+diameter, depth, sinks and thread. In front stands how many are bored alike, one
+on the axis of the part included. It is read from the shape of the part, also of one that
+turns only in part (a handle, a slot). Of one that does not turn about z only
+the round holes along that direction are counted, those as wide and as long.
+
+A side is `above`, `below`, `left`, `right`, or `true` for the real length of
+a straight that lies aslant. `ref` puts the number in brackets. `on workshop`
+or `on customer` limits a line to one sheet.
+
+`lettering` is what is engraved or stamped on the part, written like Partdown's
+`text(…)` and centred on its place. It keeps its true size: `height` is
+millimetres of the part, not of the sheet.
+
+`axis ring(center: P, d: k)` stands about another place than the origin.
+
+## Tolerances
+
+As in 0.2, section 7: a tolerance belongs to the part, not to a drawing. The
+part hands it over by name (`{"plus": 0.4, "minus": 0}`, `{"fit": "H7"}`) and
+the dimension of that name prints it. A text that writes one itself is
+refused; a limit of a standard may stand in brackets, `"<> (0.5 d ± 0.02 d)"`.
+Not carried over from 0.2 yet: finding the dimension by the tolerance's faces.
+
+## Notes and arrangement
+
+A hint under the drawing is a `note` without a place; a long one is broken at
+a word where the drawing ends. What it says when belongs to the text: a part of
+a line comes from a `let` (`let taper = ", 1:16" if cone else ""`), a whole
+line falls away with `when`. Where views, dimensions
+and notes land on the sheet is the program's; a text says at most beside which
+view another stands and on which side a dimension goes.
+
+## What is refused
+
+The rules of 0.2 hold ([SPEC.md, section 8](SPEC.md#8-rules)), and these:
+
+| Rule | | Checked here |
+|---|---|---|
+| D01 | A dimension named like a value of the part measures that value. | yes |
+| D07 | A dimension measures something in its view. | yes |
+| D26 | An end lies on a drawn edge or an axis of its view. The centre of a radius, the corner of an angle and its reference leg are free. | drawing |
+| D27 | A section meets the part. | drawing |
+| D28 | A length without a side is not foreshortened in its view, a diameter's axis lies along the view or square to it, and a section line stands on a view the section is square to. | yes |
+| D29 | A dimension does not state a tolerance itself. | yes |
+
+"Drawing" means that only a program with the solid can tell. **The tool here has none**: that a
+point lies on the part is not checked, in contrast to 0.2 with a profile. A tolerance
+of the part that no dimension prints is the warning `unshown`.
+
+## In the tool
+
+`partdim FILE.dim` measures every dimension in its view and lists them; `--sheet customer` reads the
+other sheet, `--json` gives everything as data. In Python:
+
+```python
+import partdim_views
+
+sheet = partdim_views.read(text, values, frames, "workshop", tolerances, form, points)
+sheet.views, sheet.dimensions, sheet.notes, sheet.warnings
+```
+
+- `frames` are `{"origin", "axis"}`, perhaps with `"x"`; `points` are `[x, y, z]`, or `[r, z]` of the
+  half section. `form` is what `hole` reads: `profile`, `holes`, `threads`, `unread` as in 0.2, or
+  `cylinders`, the round faces as `partup inspect --json` lists them. For a `.part` file the command
+  asks PartUp for it. There a frame for a hole is named as in 0.2, or placed by the text.
+- A dimension has `name`, `kind` (`length`, `diameter`, `radius`, `angle`, `hole`), `value`, `printed`
+  (without the tolerance), `points` (`[x, y, z]`), `about` (a point and a direction), `view`, `side`,
+  `ref`, `tolerance`, `text`, `line`, and for a hole `count` and `after`, what follows the diameter.
+- A view has `name`, `kind`, `from` and `up`, or for a detail `of`, `at` and `dia`, and what its
+  brackets say. `partdim_views.camera(sheet, view)` tells what is right, up and towards the viewer in
+  it; its `flat(point)` is where a point lies in the view.
+- Messages have `code` and `params` as in [0.2](SPEC.md#61-for-a-host-application).
+
+## Beside Partdown 3
+
+What both languages have is written the same: the header, `//`, `name =
+op(arg: value)`, lists and vectors, the six directions, `xy | xz | yz (offset)`,
+`frame … = place(…)`, `on`, `ring(center:, d:)`, holes and tolerances by the
+names the part gives them.
+
+PartDim's own, which Partdown 3 does not have: `when`, `each`, `a if c else b`
+and `{…}` in strings (since 0.2); the statements of a drawing, among them
+`dia P` and `radius P`; `turn:` of a view. Lengths are millimetres and angles
+degrees, without a unit: numbers with one (`8 mm`, `30 deg`) are not read.
+`mark ring(dia: …)` of 0.2 keeps its spelling: a 0.2 text is read as before.

@@ -1,0 +1,7 @@
+// expect: error D28
+// rule: a section line needs a view the section stands square to
+// part: block.json
+partdim 0.3
+point O = [0, 0, 0]
+view F = look(from: front)
+view A = section(from: back, through: O, mark: F)

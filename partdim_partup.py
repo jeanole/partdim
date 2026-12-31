@@ -53,6 +53,19 @@ def shape(part, overrides: dict | None = None) -> dict:
     return _form(_run(exe, part, overrides))
 
 
+def form(part, overrides: dict | None = None) -> dict:
+    """What version 0.3 reads a hole from: as :func:`shape`, or of a part
+    that does not turn about z its round faces, ``{"cylinders": …}``."""
+    exe = program()
+    if not exe:
+        raise NoShape("PartUp is not installed (pip install partup)")
+    data = _run(exe, part, overrides)
+    try:
+        return _form(data)
+    except NoShape:
+        return {"cylinders": data.get("cylinders", [])}
+
+
 def _form(data: dict) -> dict:
     """The whole of the part, or what of it turns about the z axis."""
     try:

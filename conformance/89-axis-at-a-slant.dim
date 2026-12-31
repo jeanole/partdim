@@ -1,0 +1,8 @@
+// expect: error D28
+// rule: a diameter needs a view along its axis or square to it
+// part: block.json
+partdim 0.3
+frame s = place(origin: [0, 0, 0], z: [1, 1, 0])
+point P = [0, 0, 4.5]
+view F = look(from: front)
+dim d: dia P about s in F

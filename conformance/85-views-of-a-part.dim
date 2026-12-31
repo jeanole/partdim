@@ -1,0 +1,18 @@
+// expect: ok
+// rule: a dimension is measured in its view, along the side it stands on
+// part: block.json
+// shows: l | length | 80 | 80.0
+// shows: h | length | 60 | 60.0 +0.2/+0
+// shows: all | length | 100 | 100.0
+// shows: w | angle | 90 | 90.0°
+// warnings: 1
+partdim 0.3
+point A = [0, 0, 0]
+point B = [80, 0, 0]
+point H = [0, 0, 60]
+point S = [80, 0, 60]
+view F = look(from: front)
+dim l: A to S below in F
+dim h: A to S left in F
+dim all: A to S true in F
+dim w: angle A from B to H in F

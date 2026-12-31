@@ -1,0 +1,10 @@
+// expect: error D28
+// rule: a length without a side is not printed foreshortened
+// part: block.json
+partdim 0.3
+point A = [0, 0, 0]
+point B = [80, 0, 0]
+point H = [0, 0, 60]
+point T = [80, 50, 0]
+view F = look(from: front)
+dim t: A to T in F

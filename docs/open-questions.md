@@ -54,5 +54,7 @@ disagree with.
 
 ## 8. Parts that are not turned
 
-A point `[r, z]` has no meaning there. What would take its place: a view and a point in it, or only faces
-and frames?
+- *Today:* the draft [0.3](../SPEC-0.3.md) names places `[x, y, z]` and says in which view each dimension
+  stands. Many points have to be written down.
+- *The gap:* sizes by value (`dim l`), the list of open sizes and `extra auto` are only in 0.2.
+- *Alternative:* faces and edges of the part by the names Partdown gives them.

@@ -1,0 +1,692 @@
+"""PartDim 0.3: the views of a drawing, and what each of them shows.
+
+:func:`read` takes a text and the numbers of the part and gives a
+:class:`Sheet`: the views, their dimensions, axes, lines and notes. Every
+dimension is measured in its view. It builds no solid and draws nothing:
+whether an end lies on the part is for the program that draws. The language
+is described in SPEC-0.3.md; its expressions, blocks and placeholders are
+those of 0.2.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+
+import partdim
+import partdim_expr as x
+from partdim import SHEETS
+from partdim_expr import NAME, PartError, TextError
+from partdim_messages import Message
+
+__all__ = ["Camera", "FRONT", "STATEMENTS", "Sheet", "camera", "default_up",
+           "front_of", "read"]
+
+SIDES = ("above", "below", "left", "right")
+# the six views, told from the part's front: how right, up and towards the
+# viewer add up to the direction one looks from, and what is up there
+SIX_VIEWS = {"front": ((0, 0, 1), (0, 1, 0)), "back": ((0, 0, -1), (0, 1, 0)),
+             "right": ((1, 0, 0), (0, 1, 0)), "left": ((-1, 0, 0), (0, 1, 0)),
+             "top": ((0, 1, 0), (0, 0, -1)), "bottom": ((0, -1, 0), (0, 0, 1))}
+# Partdown's front looks at the part from -y, z up
+FRONT = (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)
+AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+# Partdown's principal planes: what u, v and the offset run along
+PLANES = {"xy": ("x", "y", (0.0, 0.0, 1.0)),
+          "xz": ("x", "z", (0.0, -1.0, 0.0)),
+          "yz": ("y", "z", (1.0, 0.0, 0.0))}
+MAX_VIEWS = 12
+
+STR = r'(?: ("[^"]*"))?'
+TAIL = rf"(?: ({'|'.join(SIDES)}|true))?{STR}( ref)?"
+MEASURES = {
+    "hole": rf"hole ({NAME})",
+    "angle": rf"angle ({NAME}) from ({NAME}) to ({NAME})",
+    "dia": rf"dia ({NAME})(?: about ({NAME}))?",
+    "radius": rf"radius ({NAME}) about ({NAME})",
+    "length": rf"({NAME}) to ({NAME})",
+}
+# what a view may say in its brackets: name -> how it is read
+ARGUMENTS = {
+    "look": {"from", "up", "turn", "hidden", "title", "beside", "under"},
+    "section": {"from", "up", "turn", "through", "hidden", "behind", "title",
+                "beside", "under", "mark"},
+    "detail": {"of", "at", "d", "scale", "title", "beside", "under"},
+}
+NEEDED = {"look": {"from"}, "section": {"from"}, "detail": {"at", "d"}}
+
+
+@dataclass
+class Sheet:
+    values: dict
+    frames: dict
+    sheet: str
+    points: dict = field(default_factory=dict)
+    views: list = field(default_factory=list)
+    dimensions: list = field(default_factory=list)
+    axes: list = field(default_factory=list)
+    lines: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+    letterings: list = field(default_factory=list)
+    finishes: list = field(default_factory=list)
+    tables: list = field(default_factory=list)
+    flow: tuple | None = None
+    tolerances: dict = field(default_factory=dict)  # of the part, by name
+    form: dict = field(default_factory=dict)  # section and holes, or faces
+    left_out: set = field(default_factory=set)  # dimensions not on this sheet
+    warnings: list = field(default_factory=list)
+    front: tuple | None = None  # (from, up) of the part's front view
+
+    def view(self, name: str | None) -> dict:
+        if not self.views:
+            raise TextError(rule="D02", code="view_first")
+        if name is None:
+            return self.views[0]
+        for v in self.views:
+            if v["name"] == name:
+                return v
+        raise TextError(rule="D02", code="view", name=name)
+
+    def spot(self, name: str) -> tuple:
+        if name in self.points:
+            return self.points[name]
+        if name in self.frames:
+            return tuple(self.frames[name]["origin"])
+        raise TextError(rule="D02", code="place", name=name, frames=True)
+
+    def axis_of(self, name: str | None) -> tuple:
+        """``(point, direction)``: the z axis, or that of a frame."""
+        if name is None:
+            return (0.0, 0.0, 0.0), (0.0, 0.0, 1.0)
+        if name in self.frames:
+            f = self.frames[name]
+            return tuple(f["origin"]), tuple(f["axis"])
+        # the axis through a point runs along z
+        return self.spot(name), (0.0, 0.0, 1.0)
+
+
+def _direction(d: Sheet, text: str) -> tuple:
+    """An axis ``x``, ``y``, ``z``, the z axis of a frame, or a vector."""
+    text = text.strip()
+    if text in AXES:
+        return AXES[text]
+    if text in d.frames:
+        return tuple(d.frames[text]["axis"])
+    v = x.compute(text, d.values)
+    if not isinstance(v, (list, tuple)) or len(v) != 3:
+        raise TextError(rule="D23", code="direction")
+    return _unit([x.number(c, "a direction") for c in v])
+
+
+def _unit(v) -> tuple:
+    n = math.hypot(*v)
+    if n < 1e-9:
+        raise TextError(rule="D23", code="direction")
+    return tuple(c / n + 0.0 for c in v)
+
+
+def _cross(a, b) -> tuple:
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def default_up(start) -> tuple:
+    """What is up where the text says nothing, as in Partdown's six views:
+    +z; from the top +y, from the bottom -y."""
+    if abs(start[2]) > 0.9:
+        return (0.0, math.copysign(1.0, start[2]), 0.0)
+    return FRONT[1]
+
+
+def front_of(d: Sheet) -> tuple:
+    """``(from, up)`` of the front view: as stated, else Partdown's."""
+    return d.front or FRONT
+
+
+def _front(d, rest, _view):
+    """``front [from D] [up D]``; a name here is one of Partdown's views."""
+    if d.front or d.views:
+        raise TextError(rule="D06", code="front_once")
+    m = re.fullmatch(r"(?:from (.+?))?(?: ?\bup (.+))?", rest)
+    if not m or not rest:
+        raise TextError(code="syntax", text=f"front {rest}")
+    v = {"from": FRONT[0]}
+    if m[1]:
+        v = (_side_view(d, m[1]) if m[1] in SIX_VIEWS
+             else {"from": _direction(d, m[1])})
+    if m[2]:
+        v["up"] = _direction(d, m[2])
+    up_dir = v.get("up") or default_up(v["from"])
+    if math.hypot(*_cross(v["from"], up_dir)) < 1e-6:
+        raise TextError(rule="D23", code="up_along")
+    d.front = v["from"], up_dir
+
+
+def _side_view(d, name: str) -> dict:
+    """``from`` and ``up`` of one of the six views."""
+    start, up_dir = front_of(d)
+    right_dir = _cross(up_dir, start)
+    base = right_dir, up_dir, start
+    return {k: tuple(sum(w * r[i] for w, r in zip(f, base))
+                     for i in range(3))
+            for k, f in zip(("from", "up"), SIX_VIEWS[name])}
+
+
+def _three(p, what="a point") -> tuple:
+    if not isinstance(p, (list, tuple)) or len(p) not in (2, 3):
+        raise TextError(rule="D23", code="place_2_3", what=what)
+    p = [x.number(c, what) for c in p]
+    # a place of the half section: Partdown's plane yz
+    return (0.0, *p) if len(p) == 2 else tuple(p)
+
+
+def turn_about_z(p, w: float) -> tuple:
+    """``p`` turned by ``w`` degrees about z, +y towards -x."""
+    c, s = math.cos(math.radians(w)), math.sin(math.radians(w))
+    return (p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2])
+
+
+def _free(d, name: str, what: str) -> None:
+    if name in d.points or name in d.frames:
+        raise TextError(rule="D06", code="exists", what=what, name=name)
+
+
+def _place(d, text: str) -> dict:
+    """``place(origin: P, z: D, x: D)`` as in Partdown: z is made a unit, x
+    square to it, y = z cross x."""
+    out = {}
+    for part in x.split(text, ","):
+        name, _, amount = (t.strip() for t in part.partition(":"))
+        if name not in ("origin", "z", "x") or name in out or not amount:
+            raise TextError(code="argument", text=part.strip())
+        out[name] = amount
+    if missing := {"origin", "z"} - set(out):
+        raise TextError(code="arguments", needed=", ".join(
+            f"{n}:" for n in sorted(missing)))
+    o = (d.spot(out["origin"]) if re.fullmatch(NAME, out["origin"])
+         else _three(x.compute(out["origin"], d.values)))
+    axis = _direction(d, out["z"])
+    # left out, x is the global x, near that axis the global y
+    v = (_direction(d, out["x"]) if "x" in out
+         else AXES["y"] if abs(axis[0]) > 0.9 else AXES["x"])
+    t = sum(p * q for p, q in zip(v, axis))
+    return {"origin": o, "axis": axis,
+            "x": _unit([p - t * q for p, q in zip(v, axis)])}
+
+
+def _frame(d, rest, _view):
+    m = x.parse(rf"({NAME}) = place\((.+)\)", "frame", rest)
+    _free(d, m[1], "frame")
+    d.frames[m[1]] = _place(d, m[2])
+
+
+def _on(d, uv, where: str) -> tuple:
+    """The place ``[u, v]`` of a plane: a principal one, moved along its
+    normal by what stands in brackets, or that of a frame."""
+    if m := re.fullmatch(r"(xy|xz|yz)(?:\((.+)\))?", where):
+        i, j, n = PLANES[m[1]]
+        o = x.number(x.compute(m[2], d.values), m[1]) if m[2] else 0.0
+        return tuple(uv[0] * p + uv[1] * q + o * r
+                     for p, q, r in zip(AXES[i], AXES[j], n))
+    if m := re.fullmatch(r"place\((.+)\)", where):
+        f = _place(d, m[1])
+    elif where in d.frames:
+        f = d.frames[where]
+    else:
+        raise TextError(rule="D02", code="frame", name=where)
+    if "x" not in f:                  # a port knows no x of its own
+        f = {**f, **_place(d, f"origin: {where}, z: {where}")}
+    return tuple(o + uv[0] * p + uv[1] * q for o, p, q in zip(
+        f["origin"], f["x"], _cross(f["axis"], f["x"])))
+
+
+def _point(d, rest, _view):
+    m = x.parse(rf"({NAME}) = (\[.+\])(?: on (.+))?", "point", rest)
+    _free(d, m[1], "point")
+    spot = x.compute(m[2], d.values)
+    if m[3]:
+        if len(spot) != 2:
+            raise TextError(rule="D23", code="plane_point")
+        spot = _on(d, [x.number(c, "a point") for c in spot], m[3])
+    d.points[m[1]] = _three(spot)
+
+
+def _arguments(d, text: str, kind: str) -> dict:
+    out, seen, named = {}, set(), {}
+    for part in x.split(text, ","):
+        name, _, amount = part.partition(":")
+        name, amount = name.strip(), amount.strip()
+        if name not in ARGUMENTS[kind] or name in seen or not amount:
+            raise TextError(code="argument", text=part.strip())
+        seen.add(name)
+        if name == "from" and amount in SIX_VIEWS:
+            named = _side_view(d, amount)      # what is up unless stated
+            out["from"] = named["from"]
+        elif name in ("from", "up"):
+            out[name] = _direction(d, amount)
+        elif name in ("through", "at"):
+            out[name] = d.spot(amount)
+        elif name == "mark":
+            out[name] = amount                # may still follow
+        elif name in ("of", "beside", "under"):
+            out[name] = d.view(amount)["name"]
+        elif name == "title":
+            out[name] = x.fill(amount.strip('"'), d.values)
+        elif name in ("hidden", "behind"):
+            out[name] = bool(x.compute(amount, d.values))
+        else:
+            out[name] = x.number(x.compute(amount, d.values), name)
+    if named:
+        out.setdefault("up", named["up"])
+    if missing := NEEDED[kind] - set(out):
+        raise TextError(code="arguments", needed=", ".join(
+            f"{n}:" for n in sorted(missing)))
+    if (w := out.pop("turn", 0.0)):
+        # what is up turns with it, also where the text leaves it out
+        start = out["from"]
+        up_dir = out.get("up") or default_up(start)
+        out |= {"from": turn_about_z(start, w), "up": turn_about_z(up_dir, w)}
+    return out
+
+
+def _view_stmt(d, rest, _view):
+    m = x.parse(rf"({NAME}) = (look|section|detail)\((.+)\)", "view", rest)
+    if any(v["name"] == m[1] for v in d.views):
+        raise TextError(rule="D06", code="exists", what="view", name=m[1])
+    partdim._full(d.views, MAX_VIEWS, "views")
+    a = _arguments(d, m[3], m[2])
+    if m[2] == "detail":
+        a.setdefault("of", d.view(None)["name"])
+        if d.view(a["of"])["kind"] == "detail":
+            raise TextError(rule="D19", code="detail_detail")
+        if a["d"] <= 0 or a.get("scale", 2) <= 1:
+            raise TextError(rule="D23", code="detail_size")
+        a["dia"] = a.pop("d")
+    elif math.hypot(*_cross(a["from"], a.get("up")
+                            or default_up(a["from"]))) < 1e-6:
+        raise TextError(rule="D23", code="up_along")
+    d.views.append({"name": m[1], "kind": m[2], **a})
+
+
+def _dimension(d, rest, view):
+    for kind, pattern in MEASURES.items():
+        if m := re.fullmatch(rf"({NAME}(?:\.{NAME}|\.[0-9]+)*): {pattern}"
+                             rf"{TAIL}", rest):
+            break
+    else:
+        raise TextError(code="syntax", text=f"dim {rest}")
+    name, *places, side, text, ref = m.groups()
+    if any(e["name"].lower() == name.lower() for e in d.dimensions):
+        raise TextError(rule="D06", code="exists", what="dimension", name=name)
+    partdim._full(d.dimensions, partdim.MAX_DIMENSIONS, "dimensions")
+    about, after = None, ""
+    if kind == "hole":
+        spot, about, count, said, after = _hole(d, places[0])
+        d.dimensions.append({
+            "name": name, "kind": "hole", "points": [spot], "about": about,
+            "count": count, "side": side, "ref": bool(ref), "view": view, "after": after,
+            "text": x.fill(text[1:-1], d.values) if text else said})
+        return
+    if kind == "dia":
+        kind, about = "diameter", d.axis_of(places[1])
+        places = places[:1]
+    # what stands in brackets may name a standard's limit
+    if text and re.search(r"(±|%%p|[+\-−]) *[0-9{]",
+                          re.sub(r"\([^()]*\)", "", text)):
+        raise TextError(rule="D29", code="tolerance_text", name=name)
+    d.dimensions.append({
+        "name": name, "kind": kind, "points": [d.spot(o) for o in places],
+        "about": about, "side": side, "ref": bool(ref), "view": view,
+        "text": x.fill(text[1:-1], d.values) if text else ""})
+
+
+def _hole(d, frame: str) -> tuple:
+    """``(place on its wall, axis, count, text, what follows it)`` of the
+    hole at a frame. How many are alike, how deep, which sinks: that is
+    ``dim hole`` of 0.2, asked of the part's form. Where the part has none
+    (it is not turned), only the equal round holes are counted."""
+    if frame not in d.frames:
+        raise TextError(rule="D02", code="frame", name=frame)
+    o, a = d.axis_of(frame)
+    if "profile" in d.form:
+        try:
+            answer = partdim.read(
+                f"partdim 0.2\ndim hole {frame}\ndim all_like_it: dia {frame}",
+                frames={frame: d.frames[frame]},
+                **{k: v for k, v in d.form.items() if k != "cylinders"})
+        except PartError as e:
+            raise TextError(rule=e.rule, code=e.code,
+                            **e.params) from None
+        # the first may name those on its circle, the last all that are alike
+        m, *_more, every = [m for m in answer.dimensions
+                            if m["kind"] == "hole"]
+        radius, number = m["value"] / 2, every["count"]
+        said = (f"{number}x " if number > 1 else "") + \
+            m["printed"].removeprefix(f"{m['count']}x ")
+    else:
+        radius, number = _round_holes(d, frame, o, a)
+        said = (f"{number}x " if number > 1 else "") + "⌀0"
+    # the tolerance stands behind the diameter, not behind its sinks
+    before, _, rest = said.partition("⌀")
+    after = re.sub(r"^[0-9.]+", "", rest).replace("⌀", "%%c").replace(
+        "°", "%%d")
+    across = (0.0, 0.0, 1.0) if abs(a[2]) < 0.9 else (1.0, 0.0, 0.0)
+    t = sum(p * q for p, q in zip(across, a))
+    across = [p - t * q for p, q in zip(across, a)]
+    long = math.hypot(*across)
+    return (tuple(p + radius * q / long for p, q in zip(o, across)), (o, a),
+            number, before + "<>" if rest else before, after)
+
+
+def _round_holes(d, frame: str, o, a) -> tuple:
+    """``(radius, how many)`` of the hole at a frame, by the part's round
+    faces alone: those along its axis with its radius that also begin and end
+    where it does -- a slotted hole of the same width is another."""
+    def along(p):
+        return sum(v * w for v, w in zip(p, a))
+
+    found: dict = {}                 # (radius, line it runs on) -> its span
+    for f in d.form.get("cylinders", ()):
+        turned = along(f["axis"])
+        if f["sense"] != "concave" or abs(abs(turned) - 1) > 1e-9:
+            continue
+        c, t = f["center_mm"], along(f["center_mm"])
+        line = tuple(round(p - t * w, 3) + 0.0 for p, w in zip(c, a))
+        ends = [v * turned for v in f["axial_span_mm"]]
+        key = round(f["radius_mm"], 6), line
+        ends += found.get(key, ())   # one hole may be cut into faces
+        found[key] = min(ends), max(ends)
+    t = along(o)
+    here = [k for k in found if math.dist(
+        k[1], [p - t * w for p, w in zip(o, a)]) < 2e-3]
+    if not here:
+        raise TextError(rule="D02", code="hole_none", name=frame)
+    mine = min(here)
+    return mine[0], sum(k[0] == mine[0] and math.dist(
+        span, found[mine]) < partdim.EQUAL for k, span in found.items())
+
+
+def _axis(d, rest, view):
+    if m := re.fullmatch(rf"ring\((?:center: ({NAME}), )?d: (.+)\)", rest):
+        o, a = d.axis_of(m[1])
+        partdim._full(d.axes, partdim.MAX_LINES, "axes")
+        d.axes.append({"ring": x.number(x.compute(m[2], d.values), "d"),
+                       "about": (o, a), "view": view})
+        return
+    if m := re.fullmatch(rf"({NAME}) to ({NAME}) about ({NAME})", rest):
+        partdim._full(d.axes, partdim.MAX_LINES, "axes")
+        d.axes.append({"arc": [d.spot(n) for n in m.groups()], "view": view})
+        return
+    m = x.parse(rf"({NAME}) to ({NAME})", "axis", rest)
+    partdim._full(d.axes, partdim.MAX_LINES, "axes")
+    d.axes.append({"points": [d.spot(m[1]), d.spot(m[2])], "view": view})
+
+
+def _line(d, rest, view):
+    m = x.parse(rf"(hidden|thin) ({NAME}) to ({NAME})", "line", rest)
+    partdim._full(d.lines, partdim.MAX_LINES, "lines")
+    d.lines.append({"kind": m[1], "points": [d.spot(m[2]), d.spot(m[3])],
+                    "view": view})
+
+
+def _note(d, rest, view):
+    m = x.parse(rf'"([^"]*)"(?: at ({NAME}))?', "note", rest)
+    partdim._full(d.notes, partdim.MAX_NOTES, "notes")
+    d.notes.append({"text": x.fill(m[1], d.values), "view": view,
+                    "at": d.spot(m[2]) if m[2] else None})
+
+
+def _lettering(d, rest, view):
+    """What stands on the part itself, written as Partdown's ``text(…)``."""
+    m = x.parse(rf'text\("([^"]*)", height: (.+), at: ({NAME})\)',
+                "lettering", rest)
+    partdim._full(d.letterings, partdim.MAX_NOTES, "letterings")
+    d.letterings.append({
+        "text": x.fill(m[1], d.values), "at": d.spot(m[3]), "view": view,
+        "height": x.number(x.compute(m[2], d.values), "height")})
+
+
+def _finish(d, rest, view):
+    m = x.parse(rf'({NAME}) ra (.+?)(?: to (.+?))?(?: "([^"]*)")?', "finish",
+                rest)
+    ra = [f"{x.number(x.compute(z, d.values), 'ra'):g}" for z in m.group(2, 3)
+          if z]
+    partdim._full(d.finishes, partdim.MAX_AT_SHAPE, "finishes")
+    d.finishes.append({"at": d.spot(m[1]), "view": view, "ra": "-".join(ra),
+                       "text": x.fill(m[4] or "", d.values)})
+
+
+def _table(d, rest, _view):
+    m = x.parse(rf'({NAME}) "([^"]+)"(?: columns "([^"]+)")?', "table", rest)
+    d.tables.append({"name": m[1], "head": [
+        c.strip() for c in x.fill(m[2], d.values).split("|")],
+                     "rows": [], "columns":
+                     [c.strip() for c in m[3].split("|")] if m[3] else []})
+
+
+def _row_stmt(d, rest, _view):
+    m = x.parse(rf'({NAME}) "([^"]*)"', "row", rest)
+    for t in d.tables:
+        if t["name"] == m[1]:
+            cells = [x.fill(c.strip(), d.values) for c in m[2].split("|")]
+            if t["columns"] and len(cells) != len(t["columns"]):
+                raise TextError(rule="D25", code="cells",
+                                cells=len(cells), name=m[1],
+                             count=len(t["columns"]),
+                             columns=", ".join(t["columns"]))
+            partdim._full([r for u in d.tables for r in u["rows"]],
+                          partdim.MAX_ROWS, "rows of tables")
+            t["rows"].append(cells)
+            return
+    raise TextError(rule="D02", code="table", name=m[1])
+
+
+def _flow(d, rest, view):
+    m = x.parse(rf"({NAME}) to ({NAME})", "flow", rest)
+    d.flow = (d.spot(m[1]), d.spot(m[2]), view)
+
+
+def _let(d, rest, _view):
+    m = x.parse(rf"({NAME}) = (.+)", "let", rest)
+    if m[1] in d.values:
+        raise TextError(rule="D06", code="exists", what="value", name=m[1])
+    d.values[m[1]] = x.compute(m[2], d.values)
+
+
+STATEMENTS = {"front": _front, "let": _let, "frame": _frame,
+              "point": _point, "view": _view_stmt,
+              "dim": _dimension, "axis": _axis,
+              "line": _line, "note": _note, "finish": _finish,
+              "lettering": _lettering,
+              "table": _table, "row": _row_stmt, "flow": _flow}
+NO_VIEW = ("front", "let", "frame", "point", "view", "table", "row")
+
+
+# ----------------------------------------------------- what a view measures
+
+
+@dataclass
+class Camera:
+    """What is right, up and towards the viewer in a view."""
+    right: tuple
+    up: tuple
+    toward: tuple
+
+    def flat(self, p) -> tuple:
+        return _dot(p, self.right), _dot(p, self.up)
+
+
+def _dot(a, b) -> float:
+    return sum(p * q for p, q in zip(a, b))
+
+
+def camera(d: Sheet, view: dict) -> Camera:
+    """How a view looks at the part; a detail as the view it enlarges."""
+    if view["kind"] == "detail":
+        return camera(d, d.view(view["of"]))
+    start = view["from"]
+    right = _unit(_cross(view.get("up") or default_up(start), start))
+    return Camera(right, _cross(start, right), start)
+
+
+def _measure(d: Sheet, m: dict) -> None:
+    """``value`` and ``printed`` of a dimension, as its view shows it."""
+    cam = camera(d, d.view(m["view"]))
+    p = [cam.flat(o) for o in m["points"]]
+    name, kind = m["name"], m["kind"]
+    if kind in ("diameter", "hole"):
+        o, axis = m["about"]
+        away = [a - b for a, b in zip(m["points"][0], o)]
+        t = _dot(away, axis)
+        value = 2 * math.dist(away, [t * c for c in axis])
+        if 1e-3 <= abs(_dot(axis, cam.toward)) <= 0.999:
+            raise PartError(rule="D28", code="axis_aslant", name=name,
+                            view=m["view"])
+    elif kind == "radius":
+        value = math.dist(*p)
+        _whole(m, value, math.dist(*m["points"]))
+    elif kind == "angle":
+        if min(math.dist(p[0], p[1]), math.dist(p[0], p[2])) < 1e-6:
+            raise TextError(rule="D07", code="nothing", name=name)
+        w = abs(math.degrees(
+            math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0])
+            - math.atan2(p[2][1] - p[0][1], p[2][0] - p[0][0]))) % 360
+        value = min(w, 360 - w)
+    else:
+        dx, dy = (abs(a - b) for a, b in zip(*p))
+        value = (dx if m["side"] in ("above", "below") else
+                 dy if m["side"] in ("left", "right") else math.hypot(dx, dy))
+        real = math.dist(*m["points"])
+        if m["side"] == "true":
+            value = real
+        elif m["side"] is None:
+            _whole(m, value, real)
+    if value < partdim.SMALLEST:
+        raise TextError(rule="D07", code="nothing", name=name)
+    own = partdim._spelled(name, d.values)
+    if own is not None and isinstance(d.values[own], (int, float)) \
+            and not isinstance(d.values[own], bool) \
+            and abs(d.values[own] - value) > 0.01:
+        raise TextError(rule="D01", code="differs", name=name,
+                        measured=value, value=d.values[own])
+    m["value"] = value
+    m["tolerance"] = d.tolerances.get(name.lower())
+    shown = partdim._number(m) + ("°" if kind == "angle" else "")
+    if kind in ("diameter", "hole"):
+        shown = "⌀" + shown
+    elif kind == "radius":
+        shown = "R" + shown
+    out = (m["text"] or "<>").replace("<>", shown) + m.get("after", "")
+    out = out.replace("%%c", "⌀").replace("%%d", "°").replace("%%p", "±")
+    m["printed"] = f"({out})" if m["ref"] else out
+
+
+def _whole(m: dict, shown: float, length: float) -> None:
+    if length - shown > 0.01:
+        raise PartError(rule="D28", code="foreshortened", name=m["name"],
+                        view=m["view"], shown=shown, length=length)
+
+
+def _marked(d: Sheet, v: dict) -> None:
+    """A section line needs a view the section stands square to."""
+    on = d.view(v["mark"])
+    if abs(_dot(v["from"], camera(d, on).toward)) > 1e-3:
+        raise PartError(rule="D28", code="mark_aslant", name=v["name"],
+                        view=on["name"])
+
+
+def _frames(given) -> dict:
+    """Frames checked as in 0.2; each may also say where its x points."""
+    if not isinstance(given, dict):
+        raise partdim.wrong('"frames" is an object of names')
+    partdim.Shape({n: {k: v for k, v in f.items() if k != "x"}
+                   if isinstance(f, dict) else f for n, f in given.items()})
+    out = {}
+    for name, f in given.items():
+        out[name] = f = dict(f, axis=_unit(f["axis"]))
+        if "x" in f:
+            v = partdim.numbers(f["x"], f'the x of the frame "{name}"', 3)
+            t = _dot(v, f["axis"])
+            f["x"] = _unit([p - t * q for p, q in zip(v, f["axis"])])
+    return out
+
+
+@x.limited
+def read(text: str, values: dict, frames: dict | None = None,
+         sheet: str = "workshop", tolerances: dict | None = None,
+         form: dict | None = None, points: dict | None = None) -> Sheet:
+    """The text with the numbers of one part, for one sheet.
+
+    ``values``      name -> number, text, true/false, ``None``, row or rows
+    ``frames``      name -> ``{"origin": [x, y, z], "axis": [x, y, z]}``,
+                    perhaps with ``"x"``, where its x points
+    ``points``      name -> ``[x, y, z]``, or ``[r, z]`` of the half section
+    ``tolerances``  name -> ``{"fit": "H7"}`` or ``{"plus": 0, "minus": 0.1}``
+    ``form``        what ``hole`` reads: ``profile``, ``holes``, ``threads``
+                    and ``unread`` of 0.2, or only ``cylinders``, the round
+                    faces as ``partup inspect`` lists them
+    """
+    if sheet not in SHEETS:
+        raise TextError(code="sheet", name=sheet)
+    text_lines = list(x.statements(text))
+    if not text_lines or text_lines[0][1] != "partdim 0.3":
+        raise TextError(code="header_views").at(1)
+    d = Sheet(partdim._values(values), _frames(frames or {}), sheet)
+    d.points = {n: _three(p, f'the point "{n}"')
+                for n, p in (points or {}).items()}
+    d.form = form or {}
+    for name, t in (tolerances or {}).items():
+        given = {k: v for k, v in t.items() if k in (
+            "fit", "plus", "minus")} if isinstance(t, dict) else t
+        d.tolerances[name.lower()] = partdim._tolerance(
+            partdim.Drawing(), name, given)["given"]
+
+    def run_one(nr, word, rest):
+        try:
+            if word not in STATEMENTS:
+                raise TextError(rule="D04", code="statement", word=word,
+                                version=" 0.3",
+                             known=", ".join(STATEMENTS))
+            # blanks that line statements up mean nothing outside quotes
+            rest = "".join(t if t.startswith('"') else re.sub(" +", " ", t)
+                           for t in re.split(r'("[^"]*")', rest)).strip()
+            rest, applies = x.condition(x.names_computed(rest, d.values),
+                                        d.values)
+            if word not in ("let", "frame", "point", "view", "flow") and (
+                    m := re.fullmatch(r"(.+?) on (\w+)", rest)):
+                rest = m[1]
+                if m[2] not in SHEETS:
+                    raise TextError(code="sheet", name=m[2])
+                applies = applies and m[2] == sheet
+            view = None
+            if word not in NO_VIEW and (
+                    m := re.fullmatch(rf"(.+) in ({NAME})", rest)):
+                rest, view = m.groups()
+            if not applies:
+                if word == "dim":
+                    d.left_out.add(rest.split(":")[0].lower())
+                return
+            if word in NO_VIEW or (
+                    word == "note" and view is None and rest.endswith('"')):
+                STATEMENTS[word](d, rest, None)
+            elif word in ("axis",) and view is None:
+                STATEMENTS[word](d, rest, None)      # in every view
+            else:
+                STATEMENTS[word](d, rest, d.view(view)["name"])
+            if word in ("dim", "view"):
+                (d.dimensions if word == "dim" else d.views)[-1]["line"] = nr
+        except PartError as e:
+            raise e.at(nr)
+
+    x.run(x.tree(text_lines[1:]), d.values, run_one)
+    for entries, check in ((d.dimensions, _measure),
+                           ([v for v in d.views if "mark" in v], _marked)):
+        for m in entries:
+            try:
+                check(d, m)
+            except PartError as e:
+                raise e.at(m["line"])
+    there = {m["name"].lower() for m in d.dimensions} | d.left_out
+    d.warnings += [Message("unshown", name=n) for n in tolerances or {}
+                   if n.lower() not in there]
+    return d

@@ -8,6 +8,9 @@ Its task is to bring what the text names onto the drawing, exactly that and at t
 dimensions, what is to be said beside them, at a diameter, a hole or a face, and tables. The rules of [section 8](#8-rules) serve that. Whether a drawing is complete is the
 author's to decide, not PartDim's.
 
+Views of one's own, sections, and parts that are not turned are the draft
+[PartDim 0.3](SPEC-0.3.md), a version of its own beside this one.
+
 This page defines the language. What the tool in this repository does not do is said
 where it matters and listed in [section 10](#10-not-implemented-not-covered).
 

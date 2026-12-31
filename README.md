@@ -41,7 +41,7 @@ points, dimensions, lines, notes and tables of a drawing ([who says
 what](SPEC.md#11-what-partdown-says-already)).
 
 [Reference](docs/reference.md) · [Card for agents](docs/cheatsheet.md) ·
-[Specification](SPEC.md) · [Open questions](docs/open-questions.md)
+[Specification](SPEC.md) · [Draft 0.3: views](SPEC-0.3.md) · [Open questions](docs/open-questions.md)
 
 ## What it is for
 
@@ -102,6 +102,50 @@ PartDim's checks serve that purpose: a named dimension has to fit the part. Whet
 complete is not its job but the author's. The line `open` in the list above names sizes no dimension
 gives. It is a hint and no promise: it does not list, for example, how long a thread is.
 `extra auto` adds dimensions, only where the text asks for it.
+
+## Views of your own (0.3, draft)
+
+A file that begins with `partdim 0.3` says itself which views the drawing has: seen from a side,
+cut, or enlarged. The part need not be turned. This is
+[`bracket.dim`](examples/views/bracket.dim) for an angle bracket,
+[`bracket.part`](examples/views/bracket.part):
+
+```partdim
+partdim 0.3
+
+// seen from the wall's back, from the left and from above
+view F = look(from: front)
+view L = look(from: left, beside: F)
+view T = look(from: top, under: F)
+
+point O = [-l/2, 0, 0]
+point R = [l/2, 0, 0]
+point H = [-l/2, 0, h]
+point B = [-l/2, b, 0]
+point S = [-l/2, b, s]
+
+dim l: O to R below in F
+dim h: O to H left in F
+dim b: O to B below in L
+dim s: B to S left in L
+
+// the hole in the wall, and those in the foot
+frame wall_hole = place(origin: [0, 0, hp], z: y)
+frame left_hole = place(origin: [-a/2, b - 15, 0], z: z)
+point right_hole = [a/2, b - 15, 0]
+dim dp: hole wall_hole in F
+dim hp: O to wall_hole right in F
+dim d: hole left_hole in T
+dim a: left_hole to right_hole above in T
+dim edge: left_hole to B left in T
+
+note "Break all edges"
+```
+
+Every dimension is measured in its view, and one the view would show foreshortened is refused.
+Whether an end lies on the part, only a program with the solid can tell. Sections, details, surface
+symbols and engraved text are in [`bush.dim`](examples/views/bush.dim); the language is described in
+[SPEC-0.3.md](SPEC-0.3.md). Files of version 0.2 are read as before.
 
 ## Why
 
@@ -197,11 +241,11 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.2.5, early: the language may still change.
+Version 0.3.0, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 67 cases; `run.py` meets
-  64 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 82 cases; `run.py` meets
+  79 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from
@@ -210,9 +254,13 @@ Version 0.2.5, early: the language may still change.
   numbers of a `.part` are read: measures from points work, looking a size up on the shape
   does not, and the message says so. In the other pictures on these pages hatching and
   visible edges were added.
-- **Not covered:** parts that are not turned (of one that is turned but for a flat or a handle,
+- **Not covered in 0.2:** parts that are not turned (of one that is turned but for a flat or a handle,
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.3.0:** views, sections, details and a front view stated by the text, for any part, in files that
+begin with `partdim 0.3`; engraved text, a range of roughness, radii and frames as in Partdown. In Python that
+is the new module `partdim_views`. Files of 0.2 and 0.1 give what they gave before.
 
 **New in 0.2.5:** a stepped `.part` whose shoulder looks down (−z) gets its shape at any height. Before, it was
 refused with "do not join" unless that face lay at z = 0. The language is the same.
