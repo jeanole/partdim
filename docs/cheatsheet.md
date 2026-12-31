@@ -6,7 +6,7 @@ PartDim is a file that names what the drawing of a turned part shows. It stands
 beside the file of the part and uses the names of its values. The axis runs
 horizontally; lengths in mm, angles in degrees.
 
-`bush.dim`, for the Partdown part [`bush.part`](../examples/bush.part):
+`bush.dim`, for the Partdown part (version 2 or 3) [`bush.part`](../examples/bush.part):
 
 ```partdim
 partdim 0.1
@@ -53,7 +53,8 @@ STATEMENT when CONDITION                     only if it holds
 5. One statement per line, names in ASCII, each name once.
 6. Give every size once. Do not dimension each piece of a chain and the whole.
 7. Never state positions, rows or text heights: the drawing program places them.
-8. No tolerances here. A fit stands in the part; name the dimension like it.
+8. No tolerances here. They stand in the part, `tolerance d = size(bore.wall, fit: "H7")`
+   or `size(…, plus: 0, minus: 0.1)`; name the dimension like it.
 9. Radii, chamfers, hole patterns, `ref`, `digits`, `finish`, `view` do not work
    yet. Say so in the note, or tell the user; do not invent syntax.
 

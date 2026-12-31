@@ -54,12 +54,12 @@ The file says nothing about the solid. The part is a file of its own beside it, 
 one. The command takes them from the file of the same name beside the drawing, or
 from the one given with `--part`:
 
-- **`NAME.part`**, a Partdown 2 part. Read are the numbers of its parameters and
-  `let` bindings, and its size fits. Nothing else is looked at, and the part is
+- **`NAME.part`**, a Partdown 2 or 3 part. Read are the numbers of its parameters and
+  `let` bindings, and the tolerances of its sizes. Nothing else is looked at, and the part is
   not checked; that is the job of a Partdown program. A binding that is not a
   plain number (a list, a formula, a member of something else) is passed over.
-  Using it is an error that says so. A unit Partdown 2 does not have (`1 inch`)
-  is an error, too, and so is a part of more than 500 000 characters.
+  Using it is an error that says so. A unit its version does not have (`1 inch`
+  in Partdown 2) is an error, too, and so is a part of more than 500 000 characters.
 - **`NAME.json`**, for values from anywhere else. They may also be texts or `true`
   and `false`. `points` and `tolerances` may be left out:
 
@@ -193,7 +193,14 @@ statement for it here. **The dimension of the same name prints it.** In
 [`bush.part`](../examples/bush.part) the bore carries a fit named `d`; `dim d` in
 `bush.dim` therefore prints 27.2 H7.
 
-From a Partdown part come fits of a size. Deviations come with JSON values, as in
+A Partdown part says a fit or deviations, and either is read:
+
+```text
+tolerance d  = size(bore.wall, fit: "H7")
+tolerance da = size(ring.sides, plus: 0, minus: 0.1)
+```
+
+With JSON values they stand under `tolerances`, as in
 [`ring.json`](../examples/ring.json) for this drawing:
 
 ```partdim
@@ -219,8 +226,9 @@ dim da: dia B right
 A tolerance that no dimension shows is a warning. That dimension and tolerance mean
 the same face is for a program to check that knows the solid.
 
-PartUp 0.2.27 accepts a fit on the wall of a hole and on the sides of an extruded
-circle. It refuses one on a revolved face, and it refuses deviations. Where the part
+PartUp 0.2.31 accepts a fit on the wall of a hole and on the sides of an extruded
+circle. It refuses one on a revolved face. It knows `plus` and `minus` but does not
+build a part that has them yet; `partdim` prints them all the same. Where the part
 cannot carry a tolerance, a text can: `dim d: dia I right "%%c{d:g} H7"`. Whether
 PartDim should get a statement of its own for this is an
 [open question](open-questions.md#5-where-do-tolerances-belong).

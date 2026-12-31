@@ -108,14 +108,19 @@ reads the numbers of a simple Partdown part, or a JSON file with values from
 anywhere else ([which ones](docs/reference.md#values)). It does not build the
 solid.
 
+PartDim extends Partdown 2 and 3 and repeats nothing they can say: inputs, units,
+tolerances, material and datums stay in the part. PartDim adds what Partdown has
+no words for, the points, dimensions, lines and notes of a drawing
+([who says what](SPEC.md#11-what-partdown-says-already)).
+
 ## Where it stands
 
 Early draft, version 0.1. The language may still change.
 
 - **Works:** turned parts, one view along the axis; everything in the table
-  above. `conformance/` holds 28 cases an interpreter has to meet.
+  above. `conformance/` holds 29 cases an interpreter has to meet.
   Two of them need a program that knows the solid or draws; `run.py` runs the
-  other 26 here.
+  other 27 here.
 - **Specified, not built:** radii, chamfers, hole patterns, reference
   dimensions, number of decimals, surface finish, further views, and the check
   that every size is given exactly once. `SPEC.md` marks each of them
@@ -149,7 +154,7 @@ If `partup` is on the path, the tests also check every Partdown file here with i
 ## Related
 
 - [Partdown](https://pzfreo.github.io/partup/partdown-2/) is the text language for
-  solids by Anthropic, in which the parts here are written.
+  solids by Anthropic, in which the parts here are written. Versions 2 and 3 are read.
 - [PartUp](https://github.com/pzfreo/partup) is an independent open-source program
   that builds Partdown parts as STEP files.
 - [PartParam](https://github.com/jeanole/partparam) is a separate language for

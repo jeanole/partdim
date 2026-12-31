@@ -1,0 +1,11 @@
+// expect: ok
+// status: today
+// part: partdown-3.part
+partdim 0.1
+
+point A = [20, 0]
+point B = [20, 30]
+point I = [6.35, 30]
+dim l: A to B below
+dim da: dia B right
+dim d: dia I left

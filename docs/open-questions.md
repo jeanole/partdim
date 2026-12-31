@@ -45,10 +45,11 @@ part of the sizes stands in the note or in a standard.
 
 - *Today:* to the part. The dimension of the same name prints the tolerance, so
   drawing and STEP AP242 can come from one statement.
-- *The gap:* a Partdown part cannot say all of them. PartUp 0.2.27 takes a fit on the
+- *The gap:* a Partdown part cannot say all of them. PartUp 0.2.31 takes a fit on the
   wall of a hole and on the sides of an extruded circle. It refuses a fit on a
-  revolved face, and deviations such as +0.2/−0.1. Until then they come with JSON
-  values, or as the text of a dimension, `"%%c{d:g} H7"`.
+  revolved face, and does not build a part with deviations (`plus:`, `minus:`) yet.
+  PartDim reads both. Lengths have no tolerance in Partdown so far; theirs come with
+  JSON values.
 - *Alternative:* a fit or deviations written at the dimension. Then a size has two
   places that can contradict each other.
 - *Also:* a drawing for the customer and one for the workshop may want to show

@@ -234,12 +234,63 @@ def test_a_refused_input_is_told_apart_from_a_wrong_text(given, reason):
 
 
 @pytest.mark.parametrize("text", [
-    "", "partdown 3\npart \"P\" {}", 'partdown 2\nassembly "A" {}',
+    "", "partdown 4\npart \"P\" {}", 'partdown 2\nassembly "A" {}',
     'partdown 2\npart "P" {', 'partdown 2\npart "P" { param a: text = 1 }',
     'partdown 2\npart "P" { param a: length = b }'])
 def test_a_part_it_cannot_read_is_refused(text):
     with pytest.raises(TextFehler):
         values(text)
+
+
+def part3(body):
+    return values('partdown 3\npart "P" {\n' + body + "\n}\n")
+
+
+@pytest.mark.parametrize("text, value", [
+    ("param a = 8 mm in 4..12 mm", 8), ("param a = 1.5 inch \"Bore\"", 38.1),
+    ("param a = -5 deg in -10..0 deg", -5), ("param a = (3 cm)", 30),
+    ("param a = 2 kg", 2000), ("param a: count = 3", 3),
+    ("param a: length = 1inch", 25.4), ("let a = 2 inch + 1 mm", 51.8),
+    ("let inch = 4 let a = inch", 4)])
+def test_partdown_3_needs_no_kind_beside_a_unit(text, value):
+    assert part3(text)[0]["a"] == pytest.approx(value)
+
+
+@pytest.mark.parametrize("text", [
+    "param a = 3", "param a = 2 * 3 mm", "param a = 3 mm + 1 mm",
+    "let w = 5 param a = w"])
+def test_partdown_3_needs_a_kind_without_a_unit(text):
+    with pytest.raises(TextFehler, match="Zeile 3: „a“ braucht eine Art"):
+        part3(text)
+
+
+def test_partdown_2_keeps_its_own_rules():
+    with pytest.raises(TextFehler, match="Zeile 3: hier wird : erwartet"):
+        part("param a = 8 mm")
+    with pytest.raises(TextFehler, match="keine Einheit von Partdown 3"):
+        part3("let a = 1 inches")
+
+
+@pytest.mark.parametrize("read", [part, part3])
+def test_a_bare_lower_bound_takes_the_unit_of_the_upper(read):
+    assert read("param a: length = 10 in 1..2 cm")[0] == {"a": 10}
+    with pytest.raises(TeilFehler, match="erlaubt ist 10 bis 20"):
+        read("param a: length = 9 in 1..2 cm")
+    assert read("param a: length = 9 in 1 mm..2 cm")[0] == {"a": 9}
+    assert read("param a: mass = 2 kg in 1..3 kg")[0] == {"a": 2000}
+
+
+@pytest.mark.parametrize("read", [part, part3])
+@pytest.mark.parametrize("text, tolerance", [
+    ('fit: "H7"', {"fit": "H7"}),
+    ("plus: 0, minus: 0.1", {"plus": 0, "minus": 0.1}),
+    ("minus: -t, plus: 0.02 cm", {"plus": 0.2, "minus": -0.1})])
+def test_the_tolerance_of_a_size_comes_from_the_part(read, text, tolerance):
+    _, tolerances, warnings = read(
+        f"let t = 0.1\ntolerance da = size(body.sides, {text})\nlet b = 1")
+    assert tolerances == {"da": pytest.approx(tolerance)
+                          if "plus" in tolerance else tolerance}
+    assert not warnings
 
 
 def test_a_tolerance_that_is_no_fit_is_a_warning():

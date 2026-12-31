@@ -26,6 +26,21 @@ written in another language, for example Partdown.
   They belong to the sheet around the drawing.
 - Version 0.1 covers turned parts: one longitudinal view, axis horizontal.
 
+### 1.1 What Partdown says already
+
+PartDim extends Partdown 2 and 3. What a part can say has no statement here, so that no
+fact stands in two places:
+
+| Fact | Stands in the part as | In PartDim |
+|---|---|---|
+| inputs, their range and unit, computed sizes | `param`, `let` | used by name |
+| tolerance of a size | `tolerance n = size(…, fit:)` or `size(…, plus:, minus:)` | printed by the dimension `n` |
+| datum, position tolerance | `datum`, `tolerance n = position(…)` | not shown yet; a warning for the tolerance |
+| material, designation, process | `material`, `designation`, `made by` | not read |
+| limits of the part | `check` | not read |
+| the solid | `sketch`, `extrude`, `hole`, … | not read |
+| points, dimensions, lines and notes of a drawing | – | `point`, `dim`, `cross`, `note` |
+
 ## 2. Interface
 
 What PartDim receives. Lengths in mm, angles in degrees.
@@ -46,21 +61,23 @@ which faces a tolerance holds for, whether it is a diameter or a length, and its
 
 ### 2.1 Values from a Partdown part
 
-The command `partdim` reads a Partdown 2 part to this extent:
+The command `partdim` reads a Partdown 2 or Partdown 3 part to this extent:
 
 - `param` with its default and range; another value may be given from outside, inside
-  the range;
+  the range. In Partdown 3 the kind may be left out where the default is one number with
+  a unit (`param d = 8 mm in 4..12 mm`). A bare lower bound has the unit of the upper;
 - `let`, where it is a number: arithmetic, parentheses, the units mm, cm, m, deg, rad,
-  g, kg, `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max
+  g, kg, in Partdown 3 also inch, `pi` and the functions `sin cos tan asin acos atan atan2 sqrt abs min max
   round floor`;
-- `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")`.
+- `tolerance NAME = size(FEATURE.ROLE, fit: "CLASS")` and
+  `tolerance NAME = size(FEATURE.ROLE, plus: LENGTH, minus: LENGTH)`.
 
 Everything else is passed over. A `let` that is no such number is unread: a statement
 that uses its name is an error, and a dimension of its name is a warning, because it
 could not be compared. Other tolerances are a warning. The part is not checked.
 
 Two things are refused all the same: a word in the place of a unit that is none in
-Partdown 2 (`1 inch`), which would otherwise be read as a bare number, and a part of
+the version of the part (`1 inch` in Partdown 2), which would otherwise be read as a bare number, and a part of
 more than 500 000 characters. Masses are in grams.
 
 ### 2.2 Values as JSON
