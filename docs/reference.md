@@ -46,15 +46,30 @@ with `--part`:
 
 - **`NAME.json`**, the full form: values, points, frames, the profile, holes and tolerances
   ([all keys](../SPEC.md#2-the-part-as-data)). [`flange.json`](../examples/flange.json) is one.
-- **`NAME.part`**, a Partdown 2 or 3 part. Read are only the numbers of its parameters and `let`
-  bindings, and the tolerances of its sizes. The solid is not built, so nothing can be looked up
-  on the shape or checked against it. A binding that is not a plain number (a list, a formula, a
+- **`NAME.part`**, a Partdown 2 or 3 part. Read are the numbers of its parameters and `let`
+  bindings, and the tolerances of its sizes. Its shape comes [from PartUp](#the-shape-of-a-part-file),
+  if that is installed. A binding that is not a plain number (a list, a formula, a
   member of something else) is passed over; using it is an error that says so. A unit its version
   does not have (`1 inch` in Partdown 2) is an error, too, and so is a part of more than 500 000
   characters.
 
 `--set NAME=VALUE` replaces an input. It changes a value, not a shape given as data: with
-`NAME.json` a dimension of that name is then refused, because it no longer measures its value.
+`NAME.json` a dimension of that name is then refused, because it no longer measures its value. With
+`NAME.part` PartUp builds the shape anew.
+
+### The shape of a .part file
+
+With [PartUp](https://github.com/pzfreo/partup) installed (`pip install partup`, or `$PARTUP` naming the
+program), `partdim` has it build the part and takes the half section and the holes from the faces of the
+solid. No JSON is needed: sizes are looked up on the shape, points are checked against it and open sizes
+are listed. [`cover.part`](../examples/partup/cover.part) with
+[`cover.dim`](../examples/partup/cover.dim) is an example.
+
+This works for parts turned about the z axis, with holes along it: plain, stepped, countersunk or blind.
+Holes across the axis, flats, bosses, freeform and spherical faces are not covered. The section found has
+to have the volume of the solid; where it has not, or PartUp does not build the part, a warning says why and
+only the numbers are used. PartUp names no frames, so `dim hole` and angles from a named hole still need
+JSON; `dim dia` and `extra auto` do not. `--no-shape` leaves PartUp out.
 
 ## Measures from points
 

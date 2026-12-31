@@ -39,7 +39,7 @@ stands in two places:
 | datum, position tolerance | `datum`, `tolerance n = position(…)` | not shown; a warning for the tolerance |
 | material, designation, process | `material`, `designation`, `made by` | not read; what a table or note prints of it comes as a value |
 | limits of the part | `check` | not read |
-| the solid with its radii, chamfers and holes | `sketch`, `extrude`, `hole`, … | not read; its shape comes [as data](#2-the-part-as-data) |
+| the solid with its radii, chamfers and holes | `sketch`, `extrude`, `hole`, … | not read; the shape is taken off the [built solid](#23-the-shape-of-a-partdown-part) or comes [as data](#2-the-part-as-data) |
 | points, dimensions, surfaces, lines, notes and tables of a drawing | – | `point`, `dim`, `finish`, `view`, `mark`, `flow`, `cross`, `note`, `table` |
 
 ## 2. The part as data
@@ -94,9 +94,19 @@ The command also reads numbers from a Partdown 2 or Partdown 3 file, and nothing
 
 A `let` that is no such number is unread: using it is an error, and a dimension of its name
 is a warning, because it could not be compared. Other tolerances are a warning. The part is not
-built and not checked. Such a file gives no shape. A word in the place of a unit that is none in
+checked. A word in the place of a unit that is none in
 the version of the part (`1 inch` in Partdown 2) and a file of more than 500 000 characters are
 refused. Masses are in grams.
+
+### 2.3 The shape of a Partdown part
+
+If PartUp is installed, the command has it build a `.part` file for a text of version 0.2 and takes
+`profile` and `holes` from the faces of the solid. That needs one solid of planes square to z and of
+cylinders, cones and tori: around z they are the section, beside z, hollow and along z, the holes. The
+section less the holes has to have the volume of the solid. Otherwise there is no shape (2.1), and a
+warning gives the reason; so does the message of a statement that needs one. `size(…, plus:, minus:)`
+is kept from PartUp, which builds no part that has it; it does not change the solid. `frames` and
+`threads` are not given.
 
 ## 3. Grammar
 
@@ -391,7 +401,7 @@ The standards these rules lean on were not at hand; check each against its curre
 ## 10. Not implemented, not covered
 
 - **Not in this tool:** drawing, and so D05, D16 and D17; building a solid or finding holes in
-  one, which is why they come as data; D08 and D11.
+  one, which is why they come as data or from PartUp; D08 and D11.
 - **Not in the language:** parts that are not turned, holes that run past the axis, hexagons,
   weld symbols, form and position tolerances, sections along another plane, a named measure of
   a radius (the added one exists), assemblies.

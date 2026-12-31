@@ -29,8 +29,10 @@ disagree with.
 
 ## 5. Where does the shape come from?
 
-- *Today:* as data, a half section and its holes. A program with a solid has to read them off its faces.
-- *Alternative:* a common tool that does that for a STEP file.
+- *Today:* as data, a half section and its holes. For a `.part` file the command takes them off the solid
+  PartUp builds, if the part is turned about z with holes along z.
+- *The gap:* holes across the axis, and the names of holes, which PartUp does not pass on.
+- *Alternative:* the same for any STEP file.
 
 ## 6. Are two sheets enough?
 

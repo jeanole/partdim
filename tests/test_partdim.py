@@ -1,9 +1,7 @@
 import json
-import os
 import pathlib
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import time
@@ -12,6 +10,7 @@ import pytest
 
 import partdim
 import partdim_cli
+import partdim_partup
 from partdim import PartError, TextError
 from partdim_partdown import MAX_TEXT, values
 
@@ -329,7 +328,7 @@ def test_a_tolerance_of_no_size_is_a_warning():
 
 def test_the_command_gives_data_or_the_reason(tmp_path, capsys):
     f = str(EXAMPLES / "bush.dim")
-    assert partdim_cli.main([f, "--json"]) == 0
+    assert partdim_cli.main([f, "--json", "--no-shape"]) == 0
     d = json.loads(capsys.readouterr().out)
     assert d["dimensions"][0] == {
         "name": "l", "kind": "length", "value": 30, "side": "below",
@@ -421,7 +420,7 @@ def test_a_block_says_what_it_is():
 
 
 def partup():
-    exe = os.environ.get("PARTUP") or shutil.which("partup")
+    exe = partdim_partup.program()
     return exe or pytest.skip("needs partup on the path, or in $PARTUP")
 
 
@@ -461,6 +460,130 @@ def test_partup_accepts_every_partdown_block_in_the_pages(tmp_path):
             r = subprocess.run([exe, "check", str(tmp_path / "x.part")],
                                capture_output=True, text=True)
             assert r.returncode == 0, f"{page.name}: {r.stderr}"
+
+
+# -------------------------------------------------- the shape from PartUp
+
+
+def solid(body, tmp_path, head="partdown 3", **inputs):
+    """What PartDim takes from the solid PartUp builds of ``body``."""
+    if not partdim_partup.program():
+        pytest.skip("needs partup")
+    f = tmp_path / "x.part"
+    f.write_text(f'{head}\npart "P" {{\n{body}\n}}\n', encoding="utf-8")
+    return partdim_partup.shape(f, inputs)
+
+
+DISC = "sketch s on xy { c = circle(d: 40) }\nb = extrude(s, 20)\n"
+
+
+def test_a_part_with_holes_needs_no_json():
+    if not partdim_partup.program():
+        pytest.skip("needs partup")
+    cover = EXAMPLES / "partup" / "cover.dim"
+    d = partdim_cli.read(cover, overrides={"n": 8.0, "da": 140.0})
+    assert [(m["name"], m["printed"]) for m in d.dimensions] == [
+        ("da", "⌀140.0"), ("d", "⌀50.0"), ("dk", "8x ⌀11.0"), ("k", "⌀90.0"),
+        ("l", "18.0")]
+    assert d.dimensions[1]["tolerance"] == {"fit": "H7"}
+    assert [m["printed"] for m in d.added["workshop"]] == [
+        "1.0x45°", "45.0°", "15.0°"]       # the last: from up to the first hole
+    assert d.open == {"workshop": [], "customer": []} and not d.warnings
+
+
+def test_a_point_off_the_solid_is_refused(tmp_path):
+    if not partdim_partup.program():
+        pytest.skip("needs partup")
+    f = tmp_path / "x.dim"
+    f.write_text("partdim 0.2\npoint A = [da/2, 0]\npoint Q = [500, 999]\n"
+                 "dim x: A to Q")
+    part = EXAMPLES / "bush.part"
+    with pytest.raises(TextError, match="line 4.*D10"):
+        partdim_cli.read(f, part)
+    assert partdim_cli.read(f, part, shape=False).dimensions
+
+
+@pytest.mark.parametrize("body, corners, steps", [
+    (DISC, [[0, 0], [20, 0], [20, 20], [0, 20]], []),
+    (DISC + "h = hole(b.bottom, at: [[12, 0]], d: 4, depth: 6)", None,
+     [([[0, 2, 6, 2]], True)]),
+    (DISC + "h = hole(b.top, at: [[12, 0]], d: 4, countersink_d: 8, "
+     "countersink_angle: 90 deg)", None,
+     [([[0, 2, 18, 2], [18, 2, 20, 4]], False)]),
+    (DISC + "h = hole(b.top, at: [[12, 0]], d: 4, depth: 6)\n"
+     "k = hole(b.bottom, at: [[12, 0]], d: 4, depth: 5)", None,
+     [([[0, 2, 5, 2]], True), ([[14, 2, 20, 2]], True)])])
+def test_the_section_and_the_holes_of_a_solid(tmp_path, body, corners, steps):
+    out = solid(body, tmp_path)
+    corners = corners or [[0, 0], [20, 0], [20, 20], [0, 20]]
+    assert sorted(p[:2] for p in out["profile"]) == sorted(corners)
+    assert [(h["steps"], h["blind"]) for h in out["holes"]] == [
+        ([pytest.approx(s) for s in run], blind) for run, blind in steps]
+
+
+@pytest.mark.parametrize("body, radius", [
+    (DISC + "f = fillet(edges(b.top), 3)", 3),
+    ("sketch h on xz { p = polygon([[10,0],[30,0],[30,5],[20,5],[20,25],"
+     "[10,25]]) }\nb = revolve(h, axis: y)\n"
+     "f = fillet(edges(near: [20, 0, 5]), 2)", 2)])
+def test_a_rounded_edge_of_a_solid_is_an_arc(tmp_path, body, radius):
+    d = partdim.read("partdim 0.2\nextra auto", **solid(body, tmp_path))
+    assert [m["value"] for m in d.added["workshop"]
+            if m["kind"] == "radius"] == [pytest.approx(radius)]
+
+
+@pytest.mark.parametrize("body, reason", [
+    ("sketch c on yz(-30) { q = move(circle(d:5), by:[0,10]) }\nx = cut(c)",
+     "not run along the z axis"),
+    ("sketch c on xy(10) { q = move(rect(10,60), by:[18,0]) }\nx = cut(c)",
+     "flat face"),
+    ("sketch c on xy(20) { q = move(circle(d:5), by:[10,0]) }\n"
+     "x = extrude(c, 4)", "that is no hole"),
+    ("sketch c on xy(20) { q = move(circle(d:30), by:[8,0]) }\n"
+     "x = cut(c, depth: 5)", "mm³|no hole"),
+    ("x = nonsense(1)", "does not build")])
+def test_what_is_no_turned_part_gives_no_shape(tmp_path, body, reason):
+    with pytest.raises(partdim_partup.NoShape, match=reason):
+        solid(DISC + body, tmp_path)
+
+
+def test_deviations_do_not_keep_partup_from_the_solid(tmp_path):
+    assert solid(DISC + "tolerance d = size(b.sides, plus: 0,\n minus: 0.1)",
+                 tmp_path)["profile"]
+
+
+FACES = {
+    "ok": True, "solids": 1, "volume_mm3": 8000 * 3.141592653589793,
+    "counts": {"cylinders": 1, "cones": 0, "tori": 0, "planes": 2,
+               "spheres": 0, "other": 0},
+    "cylinders": [{"axis": [0, 0, 1], "center_mm": [0, 0, 10], "radius_mm": 20,
+                   "axial_span_mm": [0, 20], "sense": "convex"}],
+    "cones": [], "tori": [],
+    "planes": [{"normal": [0, 0, -1], "offset_mm": 0},
+               {"normal": [0, 0, 1], "offset_mm": 20}]}
+
+
+def test_faces_that_miss_the_volume_are_no_shape():
+    assert len(partdim_partup.turned(FACES)["profile"]) == 4
+    for change, reason in [({"volume_mm3": 25000}, "25000 mm³"),
+                           ({"planes": []}, "do not join"),
+                           ({"cylinders": [{}]}, "differently"),
+                           ({"solids": 2}, "not one solid")]:
+        with pytest.raises(partdim_partup.NoShape, match=reason):
+            partdim_partup.turned(FACES | change)
+
+
+def test_without_partup_a_part_gives_its_numbers(tmp_path, monkeypatch):
+    monkeypatch.setattr(partdim_partup, "program", lambda: None)
+    d = partdim_cli.read(EXAMPLES / "bush.dim")
+    assert len(d.dimensions) == 5 and "not installed" in d.warnings[0]
+    f = tmp_path / "x.dim"
+    f.write_text("partdim 0.2\ndim l")
+    with pytest.raises(TextError, match="not installed.*D21"):
+        partdim_cli.read(f, EXAMPLES / "bush.part")
+    f.write_text("// old\npartdim 0.1\n")
+    assert not any("shape" in w for w in partdim_cli.read(
+        f, EXAMPLES / "bush.part").warnings)
 
 
 def test_the_readme_shows_what_the_command_prints(capsys):

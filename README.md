@@ -139,9 +139,11 @@ Version 0.2, early: the language may still change.
   55 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
-  with its holes, comes [as data](SPEC.md#2-the-part-as-data). With a `.part` file only its
-  numbers are read: measures from points work, looking a size up on the shape does not, and
-  the message says so. The pictures on these pages come from a CAD application that uses
+  with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from
+  [PartUp](docs/reference.md#the-shape-of-a-part-file) if that is installed
+  (`pip install ".[partup]"`) and the part is turned with holes along its axis. Else only the
+  numbers of a `.part` are read: measures from points work, looking a size up on the shape
+  does not, and the message says so. The pictures on these pages come from a CAD application that uses
   PartDim; hatching and visible edges were added to them.
 - **Not covered:** parts that are not turned, and
   [more](SPEC.md#10-not-implemented-not-covered).
@@ -169,7 +171,7 @@ If `partup` is on the path, the tests also check every Partdown file here with i
 - [Partdown](https://pzfreo.github.io/partup/partdown-2/) is the text language for solids by
   Anthropic, in which the parts here are written. Versions 2 and 3 are read.
 - [PartUp](https://github.com/pzfreo/partup) is an independent open-source program that builds
-  Partdown parts as STEP files.
+  Partdown parts as STEP files. PartDim takes the shape of a part from it, if it is there.
 - [PartParam](https://github.com/jeanole/partparam) is a separate language for tables, choices
   and rules that feed values into a part; PartDim does not need it.
 

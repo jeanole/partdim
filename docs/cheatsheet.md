@@ -67,8 +67,9 @@ STATEMENT on workshop|customer when CONDITION
 7. Never state positions, rows or text heights: the drawing program places them.
 8. No tolerances here. They stand in the part, `tolerance d = size(bore.wall, fit: "H7")` or
    `size(…, plus: 0, minus: 0.1)`; name the dimension like it.
-9. `dim l`, `dim dia d`, `dim hole`, `chamfer`, `extra auto` need the profile of the part as JSON. A
-   `.part` file gives numbers only: use points.
+9. `dim l`, `dim dia d`, `dim hole`, `chamfer`, `extra auto` need the shape of the part: from PartUp for a
+   `.part`, if installed and the part is turned about z with holes along z, else as JSON. `dim hole` needs
+   `frames`, so JSON. Without a shape use points.
 
 ## Loop
 

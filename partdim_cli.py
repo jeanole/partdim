@@ -1,7 +1,7 @@
 """``partdim FILE.dim [--part FILE] [--set NAME=VALUE …] [--json]``: list what a
-drawing shows. The part stands beside it, ``FILE.part`` (Partdown, numbers only)
-or ``FILE.json`` (numbers and shape). Exit code 0, or 1 with the reason on
-stderr.
+drawing shows. The part stands beside it, ``FILE.part`` (Partdown; its shape comes
+from PartUp, if that is installed) or ``FILE.json`` (numbers and shape). Exit
+code 0, or 1 with the reason on stderr.
 """
 import argparse
 import json
@@ -11,7 +11,8 @@ import sys
 
 import partdim
 import partdim_partdown
-from partdim_expr import MAX_NUMBER, PartError, Values
+import partdim_partup
+from partdim_expr import MAX_NUMBER, PartError, Values, statements
 
 KEYS = ("values", "points", "frames", "profile", "holes", "threads",
         "tolerances")
@@ -86,15 +87,26 @@ def _fault(x) -> str | None:
     return None
 
 
-def read(sheet, part=None, overrides=None) -> partdim.Drawing:
-    """The drawing in the file ``sheet`` with the numbers of its part."""
+def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
+    """The drawing in the file ``sheet`` with the numbers of its part, and with
+    the shape PartUp builds of a ``.part`` unless ``shape`` is false."""
     sheet = pathlib.Path(sheet)
     text = sheet.read_text(encoding="utf-8")
     part = pathlib.Path(part) if part else part_of(sheet)
     data, warnings = read_part(part, overrides)
+    reason = ""
+    if shape and part.suffix != ".json" and next(
+            (line for _nr, line in statements(text)), "") != "partdim 0.1":
+        try:
+            data |= partdim_partup.shape(part, overrides)
+        except partdim_partup.NoShape as e:
+            reason = f"no shape from {part.name}: {e}"
+            warnings.append(reason)
     try:
         out = partdim.read(text, **data)
     except PartError as e:
+        if e.rule == "D21" and reason:
+            e.message += f"; {reason}"
         if e.rule == "D24" and not e.line:
             e.message = f"{part.name}: {e.message}"
         raise
@@ -175,6 +187,8 @@ def main(argv=None) -> int:
                          "same name beside FILE.dim")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="another value for an input; may be repeated")
+    ap.add_argument("--no-shape", action="store_true",
+                    help="only the numbers of a .part, without PartUp")
     ap.add_argument("--json", action="store_true",
                     help="everything as data (SPEC.md, section 6)")
     a = ap.parse_args(argv)
@@ -182,7 +196,7 @@ def main(argv=None) -> int:
         ap.error(f"--set needs NAME=VALUE, not {bad[0]!r}")
     given = {n: _number(v) for n, v in (s.split("=", 1) for s in a.set)}
     try:
-        drawing = read(a.file, a.part, given)
+        drawing = read(a.file, a.part, given, not a.no_shape)
     except (OSError, UnicodeDecodeError, PartError) as e:
         print(e, file=sys.stderr)
         return 1

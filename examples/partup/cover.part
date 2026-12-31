@@ -1,0 +1,18 @@
+partdown 3
+part "Cover" {
+  param da = 120 mm in 80..200 mm "Outside diameter"
+  param d = 50 mm "Bore"
+  param k = 90 mm "Pitch circle"
+  param dk = 11 mm "Bolt hole"
+  param l = 18 mm "Thickness"
+  param n: count = 6 in 3..12 "Bolts"
+
+  sketch half on xz {
+    p = polygon([[0, 0], [da/2, 0], [da/2, l - 1], [da/2 - 1, l], [0, l]])
+  }
+  disc = revolve(half, axis: y)
+  bore = hole(disc.top, at: [[0, 0]], d: d)
+  bolts = hole(disc.top, at: ring(center: [0, 0], d: k, count: n, start: 30 deg), d: dk)
+
+  tolerance d = size(bore.wall, fit: "H7")
+}
