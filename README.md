@@ -197,7 +197,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.2.4, early: the language may still change.
+Version 0.2.5, early: the language may still change.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 67 cases; `run.py` meets
@@ -213,6 +213,9 @@ Version 0.2.4, early: the language may still change.
 - **Not covered:** parts that are not turned (of one that is turned but for a flat or a handle,
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.2.5:** a stepped `.part` whose shoulder looks down (−z) gets its shape at any height. Before, it was
+refused with "do not join" unless that face lay at z = 0. The language is the same.
 
 **New in 0.2.4:** a slanted hole says how far it leans, in `dim hole` and `extra auto`, and `open` lists it.
 Only holes that are alike are counted together: four through and four blind ones of ⌀6 are `d` and `d.2`

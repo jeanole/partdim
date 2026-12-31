@@ -311,8 +311,11 @@ def _turned(data: dict, partial: bool) -> dict:
     if sides:
         beyond("the part has a flat face that is not square to the z axis",
                sides)
-    profile = _outline(pieces, [p["offset_mm"] for p in data["planes"]
-                                if abs(p["normal"][2]) >= 1 - 1e-9])
+    # the offset counts along the normal: a face that looks down at z = 30
+    # is listed with -30
+    profile = _outline(pieces, [
+        math.copysign(1, p["normal"][2]) * p["offset_mm"]
+        for p in data["planes"] if abs(p["normal"][2]) >= 1 - 1e-9])
     holes = [h for at in bored.values() for h in _holes(at, profile, across)]
     if unread:                          # nothing to hold the volume against
         return {"profile": [list(p) for p in profile],
