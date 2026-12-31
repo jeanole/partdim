@@ -167,8 +167,8 @@ text with a leader.
 **`table marking "Marking|engraved on the rim"`** puts a framed table under the drawing,
 **`row marking "DN {dn}"`** its next line; the notes move beside it. A row before its table,
 or a second table of the same name on one sheet, is an error. What the order says and the
-shape does not (material, tag, serial number) is the renderer's to provide; stutzi names it
-`auftrag.material`, `auftrag.tag_nr`, `auftrag.sn`, empty while unknown.
+shape does not (material, tag, serial number) is the host's to provide, as further
+values with names of its own choice, empty while unknown.
 
 **`on werkstatt`**, **`on kunde`** limits a statement to one sheet; without it, it holds for
 both. The same name may stand once per sheet.
