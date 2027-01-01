@@ -1,0 +1,10 @@
+// expect: error D31
+// rule: what stands in a bent section lies on one of its halves
+// part: block.json
+partdim 0.3
+point O = [0, 0, 0]
+point P = [0, 30, 0]
+point Q = [30, 30, 12]
+point X = [30, 0, 0]
+view A = section(from: x, through: P, about: z, to: Q)
+dim step: O to X in A

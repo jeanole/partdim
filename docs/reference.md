@@ -420,6 +420,11 @@ front looks at the part from -y, z up. `front from left up y` states another fro
 told from that one. `mark: E` draws the line of the section on the view E. `beside:` and `under:` say next to which
 view it stands; the rest of the arrangement is up to the program that draws.
 
+**A section that bends.** Two taps 60° apart do not lie in one plane. `section(from: [c, s, 0], through: tap_1,
+about: z, to: tap_2, mark: F)` cuts from the axis through the one and from the axis through the other, and turns the
+second half into the picture, opposite the first. Both are then measured at their true size. Every point used there has
+to lie on one of the halves. The file is [`taps.dim`](../examples/views/taps.dim).
+
 **Places.** `[x, y, z]` is a point of the part, `[r, z]` one of its half section, the plane yz.
 `[u, v] on xz(3)` lies on a plane moved along its normal. A frame,
 `frame h = place(origin: [20, 0, 0], z: x)`, has directions as well: a hole and the axis of a diameter need one.

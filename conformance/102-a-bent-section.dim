@@ -1,0 +1,13 @@
+// expect: ok
+// rule: a bent section measures its turned half at its true size
+// shows: step | length | 12 | 12.0
+// shows: wide | diameter | 84.853 | ⌀84.9
+// warnings: 2
+// part: block.json
+partdim 0.3
+point O = [0, 0, 0]
+point P = [0, 30, 0]
+point Q = [30, 30, 12]
+view A = section(from: x, through: P, about: z, to: Q)
+dim step: P to Q right in A
+dim wide: dia Q in A

@@ -19,7 +19,7 @@ from partdim import SHEETS
 from partdim_expr import NAME, PartError, TextError
 from partdim_messages import Message
 
-__all__ = ["Camera", "FRONT", "STATEMENTS", "Sheet", "camera", "default_up",
+__all__ = ["Bend", "Camera", "FRONT", "STATEMENTS", "Sheet", "camera", "default_up",
            "front_of", "read"]
 
 SIDES = ("above", "below", "left", "right")
@@ -51,8 +51,8 @@ MEASURES = {
 # what a view may say in its brackets: name -> how it is read
 ARGUMENTS = {
     "look": {"from", "up", "turn", "hidden", "title", "beside", "under"},
-    "section": {"from", "up", "turn", "through", "hidden", "behind", "title",
-                "beside", "under", "mark"},
+    "section": {"from", "up", "turn", "through", "about", "to", "hidden",
+                "behind", "title", "beside", "under", "mark"},
     "detail": {"of", "at", "d", "scale", "title", "beside", "under"},
 }
 NEEDED = {"look": {"from"}, "section": {"from"}, "detail": {"at", "d"}}
@@ -267,8 +267,11 @@ def _arguments(d, text: str, kind: str) -> dict:
             out["from"] = named["from"]
         elif name in ("from", "up"):
             out[name] = _direction(d, amount)
-        elif name in ("through", "at"):
+        elif name in ("through", "at", "to"):
             out[name] = d.spot(amount)
+        elif name == "about":
+            out[name] = (((0.0, 0.0, 0.0), AXES[amount]) if amount in AXES
+                         else d.axis_of(amount))
         elif name == "mark":
             out[name] = amount                # may still follow
         elif name in ("of", "beside", "under"):
@@ -308,7 +311,15 @@ def _view_stmt(d, rest, _view):
     elif math.hypot(*_cross(a["from"], a.get("up")
                             or default_up(a["from"]))) < 1e-6:
         raise TextError(rule="D23", code="up_along")
-    d.views.append({"name": m[1], "kind": m[2], **a})
+    v = {"name": m[1], "kind": m[2], **a}
+    if "about" in a or "to" in a:
+        if missing := {"about", "through", "to"} - set(a):
+            raise TextError(code="arguments", needed=", ".join(
+                f"{n}:" for n in sorted(missing)))
+        v["bend"] = _bend(v).angle
+    d.views.append(v)
+    if m[2] == "detail":                # it lies on the cut it enlarges
+        camera(d, v).flat(v["at"])
 
 
 def _nominal(d, rest: str) -> tuple:
@@ -536,13 +547,100 @@ NO_VIEW = ("front", "let", "frame", "point", "view", "table", "row")
 
 
 @dataclass
+class Bend:
+    """A section in two half planes that meet in an axis: the first lies in
+    the picture, the second is turned about the axis until it does, too."""
+    view: str
+    origin: tuple
+    axis: tuple
+    first: tuple                     # from the axis into each half
+    second: tuple
+    normal: tuple                    # of the picture
+    angle: float                     # the second turns by, right-handed
+
+    def half(self, p) -> int | None:
+        """1 or 2, 0 on the axis, ``None`` off the cut."""
+        away = _across([a - b for a, b in zip(p, self.origin)], self.axis)
+        if math.hypot(*away) < ON_CUT:
+            return 0
+        for i, u in enumerate((self.first, self.second), 1):
+            t = _dot(away, u)
+            if t > 0 and math.dist(away, [t * c for c in u]) < ON_CUT:
+                return i
+        return None
+
+    def on(self, p) -> int:
+        """:meth:`half`; a place off the cut is refused."""
+        if (i := self.half(p)) is None:
+            raise TextError(rule="D31", code="off_halves", view=self.view,
+                            place=[round(c, 3) + 0.0 for c in p])
+        return i
+
+    def half_of_line(self, o, along) -> int:
+        """The half an axis lies in, also where it starts on the bend."""
+        if i := self.on(o):
+            return i
+        return next(filter(None, (self.half([a + s * b for a, b in zip(
+            o, along)]) for s in (10, -10))), 0)
+
+    def turn(self, v, angle: float) -> tuple:
+        """A direction turned about the axis."""
+        c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        t, w = _dot(v, self.axis) * (1 - c), _cross(self.axis, v)
+        return tuple(p * c + q * s + a * t
+                     for p, q, a in zip(v, w, self.axis))
+
+    def turned(self, p) -> tuple:
+        """Where a place of the part stands in the picture."""
+        if self.on(p) != 2:
+            return tuple(p)
+        away = self.turn([a - b for a, b in zip(p, self.origin)], self.angle)
+        return tuple(a + b for a, b in zip(self.origin, away))
+
+
+ON_CUT = 0.01
+
+
+def _across(v, axis) -> tuple:
+    """What of ``v`` stands square to the axis."""
+    t = _dot(v, axis)
+    return tuple(a - t * b for a, b in zip(v, axis))
+
+
+def _bend(v: dict) -> Bend:
+    """How a section with ``about`` and ``to`` bends, or why it cannot."""
+    o, axis = v["about"]
+    first, second = (_across([a - b for a, b in zip(v[k], o)], axis)
+                     for k in ("through", "to"))
+    for key, u in (("through", first), ("to", second)):
+        if math.hypot(*u) < ON_CUT:
+            raise TextError(rule="D31", code="bend_on_axis", name=v["name"],
+                            argument=key)
+    if abs(_dot(axis, v["from"])) > 1e-3 \
+            or abs(_dot(first, v["from"])) > ON_CUT:
+        raise TextError(rule="D31", code="bend_plane", name=v["name"])
+    first, second = _unit(first), _unit(second)
+    if math.dist(first, second) < 1e-3:
+        raise TextError(rule="D31", code="bend_same", name=v["name"])
+    back = [-c for c in first]
+    return Bend(v["name"], o, axis, first, second, v["from"], math.degrees(
+        math.atan2(_dot(_cross(second, back), axis), _dot(second, back))))
+
+
+@dataclass
 class Camera:
-    """What is right, up and towards the viewer in a view."""
+    """What is right, up and towards the viewer in a view. Of a bent section
+    ``bend`` says which half a place lies in."""
     right: tuple
     up: tuple
     toward: tuple
+    bend: Bend | None = None
 
     def flat(self, p) -> tuple:
+        """Where a place lies in the view, in a bent section after the turn;
+        one off its cut is refused."""
+        if self.bend:
+            p = self.bend.turned(p)
         return _dot(p, self.right), _dot(p, self.up)
 
 
@@ -556,12 +654,45 @@ def camera(d: Sheet, view: dict) -> Camera:
         return camera(d, d.view(view["of"]))
     start = view["from"]
     right = _unit(_cross(view.get("up") or default_up(start), start))
-    return Camera(right, _cross(start, right), start)
+    return Camera(right, _cross(start, right), start,
+                  _bend(view) if "about" in view else None)
+
+
+def _in_halves(m: dict, cam: Camera) -> tuple | None:
+    """A dimension in a bent section: does it measure there what is true? The
+    direction of its axis, as the picture shows it."""
+    bend, axis = cam.bend, None
+    # the wall of a hole is looked for below
+    halves = [] if m["kind"] == "hole" else [bend.on(p) for p in m["points"]]
+    if m["about"]:
+        o, axis = m["about"]
+        i = bend.half_of_line(o, axis)
+        if m["kind"] == "hole":         # its wall where the cut meets it
+            n = bend.turn(bend.normal, -bend.angle) if i == 2 else bend.normal
+            out = [a - b for a, b in zip(m["points"][0], o)]
+            side = _cross(n, axis)
+            if math.hypot(*side) > 1e-3:
+                side = _unit(side)
+                r = math.copysign(math.hypot(*out), _dot(side, out))
+                m["points"] = [tuple(a + r * b for a, b in zip(o, side))]
+        halves.append(i)
+        if i == 2:
+            axis = bend.turn(axis, bend.angle)
+    along = {"above": cam.right, "below": cam.right,
+             "left": cam.up, "right": cam.up}.get(m["side"])
+    if {1, 2} <= set(halves) and not (
+            m["kind"] == "length" and along
+            and abs(_dot(along, bend.axis)) > 0.999):
+        raise PartError(rule="D28", code="across_bend", name=m["name"],
+                        view=m["view"])
+    return axis
 
 
 def _measure(d: Sheet, m: dict) -> None:
     """``value`` and ``printed`` of a dimension, as its view shows it."""
     cam = camera(d, d.view(m["view"]))
+    shown_axis = (_in_halves(m, cam) if cam.bend
+                  else m["about"] and m["about"][1])
     p = [cam.flat(o) for o in m["points"]]
     name, kind = m["name"], m["kind"]
     if kind in ("diameter", "hole"):
@@ -569,7 +700,7 @@ def _measure(d: Sheet, m: dict) -> None:
         away = [a - b for a, b in zip(m["points"][0], o)]
         t = _dot(away, axis)
         value = 2 * math.dist(away, [t * c for c in axis])
-        if 1e-3 <= abs(_dot(axis, cam.toward)) <= 0.999:
+        if 1e-3 <= abs(_dot(shown_axis, cam.toward)) <= 0.999:
             raise PartError(rule="D28", code="axis_aslant", name=name,
                             view=m["view"])
     elif kind == "radius":
@@ -648,9 +779,34 @@ def _whole(m: dict, shown: float, length: float) -> None:
 def _marked(d: Sheet, v: dict) -> None:
     """A section line needs a view the section stands square to."""
     on = d.view(v["mark"])
-    if abs(_dot(v["from"], camera(d, on).toward)) > 1e-3:
+    cam = camera(d, on)
+    if "about" in v and abs(_dot(v["about"][1], cam.toward)) < 0.999 \
+            or cam.bend and abs(_dot(v["from"], cam.bend.axis)) < 0.999:
+        raise PartError(rule="D28", code="mark_bend", name=v["name"],
+                        view=on["name"])
+    if abs(_dot(v["from"], cam.toward)) > 1e-3:
         raise PartError(rule="D28", code="mark_aslant", name=v["name"],
                         view=on["name"])
+
+
+PLACED = {"axis": "axes", "line": "lines", "note": "notes",
+          "finish": "finishes", "lettering": "letterings"}
+
+
+def _on_cut(d: Sheet, word: str, view: str) -> None:
+    """What was just entered stands on the cut of a bent section."""
+    cam = camera(d, d.view(view))
+    if not cam.bend:
+        return
+    if word == "flow":
+        places = d.flow[:2]
+    else:
+        e = getattr(d, PLACED[word])[-1]
+        places = [*e.get("points", ()), *e.get("arc", ()),
+                  *([e["at"]] if e.get("at") else ()),
+                  *([e["about"][0]] if "ring" in e else ())]
+    for p in places:
+        cam.bend.on(p)
 
 
 def _frames(given) -> dict:
@@ -737,6 +893,8 @@ def read(text: str, values: dict, frames: dict | None = None,
                 STATEMENTS[word](d, rest, None)      # in every view
             else:
                 STATEMENTS[word](d, rest, d.view(view)["name"])
+                if word == "flow" or word in PLACED:
+                    _on_cut(d, word, view)
             if word in ("dim", "view"):
                 (d.dimensions if word == "dim" else d.views)[-1]["line"] = nr
         except PartError as e:

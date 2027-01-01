@@ -40,6 +40,16 @@ view Z = detail(of: A, at: K, d: 8, scale: 10)
 - **`section`** cuts square to that direction through a point. `mark: F` draws
   the section line and its letters on view F. `behind: false` leaves out what
   stands behind the cut.
+- **`section(…, through: P, about: AXIS, to: Q)`** bends: the cut runs from the axis
+  through P, and from the axis through Q. The second half is turned about the axis
+  until it lies opposite the first, in the plane of the picture. The axis is `x`,
+  `y`, `z` through the origin, that of a frame, or the one along z through a
+  point; it lies with P in a plane square to `from`. What stands behind the turned
+  half is left out, `behind:` speaks of the first. `mark:` needs a view along the
+  axis. Every place named in such a view, or in a detail of it, lies on one of the
+  two halves, and is measured and shown where it stands after the turn. From one
+  half into the other only a length along the axis is true; any other measure is
+  refused.
 - **`detail`** enlarges the ink in a circle of diameter `d` round `at`. The
   scale is chosen from 2, 2.5, 5, 10, 20, 50, 100 unless given.
 - `title:`, `beside:`, `under:`, `hidden:` on any of them.
@@ -129,9 +139,10 @@ The rules of 0.2 hold ([SPEC.md, section 8](SPEC.md#8-rules)), and these:
 | D07 | A dimension measures something in its view. | yes |
 | D26 | An end lies on a drawn edge or an axis of its view. The centre of a radius, the corner of an angle and its reference leg are free. | drawing |
 | D27 | A section meets the part. | drawing |
-| D28 | A length without a side is not foreshortened in its view, a diameter's axis lies along the view or square to it, and a section line stands on a view the section is square to. | yes |
+| D28 | A length without a side is not foreshortened in its view, a diameter's axis lies along the view or square to it, and a section line stands on a view the section is square to, a bent one on a view along its axis. In a bent section nothing but a length along its axis reaches from one half into the other. | yes |
 | D29 | A dimension does not state a tolerance itself. | yes |
 | D30 | A dimension with `nominal(…)` measures that value, to `within`. | yes |
+| D31 | The axis of a bent section lies in its plane, `through` and `to` lie beside it in two different halves, and every place named in the view lies on one of them. | yes |
 
 "Drawing" means that only a program with the solid can tell. **The tool here has none**: that a
 point lies on the part is not checked, in contrast to 0.2 with a profile. A tolerance
@@ -159,6 +170,11 @@ sheet.views, sheet.dimensions, sheet.notes, sheet.warnings
 - A view has `name`, `kind`, `from` and `up`, or for a detail `of`, `at` and `dia`, and what its
   brackets say. `partdim_views.camera(sheet, view)` tells what is right, up and towards the viewer in
   it; its `flat(point)` is where a point lies in the view.
+- A bent section has `about` (a point and a direction), `to`, and `bend`: by how many degrees the second
+  half is turned about that direction, right-handed. In its camera `flat(point)` gives the place after the
+  turn and refuses one off the cut (D31). `camera(…).bend.half(point)` is 1 or 2, 0 on the axis and `None` off the
+  cut: ask it first for an `axis` without a view, which stands in every view it can. A program that does
+  not know `about` would draw a plain section: it should refuse such a view.
 - Messages have `code` and `params` as in [0.2](SPEC.md#61-for-a-host-application).
 
 ## Beside Partdown 3
