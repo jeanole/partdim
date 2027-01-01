@@ -108,6 +108,9 @@ lettering text("SN 7", height: 3, at: P) in F         engraved, true size
 table, row, flow, each, when, on workshop|customer    as in 0.2; flow P to Q in F
 ```
 
+In an assembly a place is `MEMBER.NAME` (`nozzle_1.end_b`), a value `{nozzle_1.da:g}`, a dimension of a part
+`dim nozzle_1.l: …`. Not after `hole`. For a member that may be absent: `when n > 1` or `when nozzle_2 != none`.
+
 `partdim NAME.dim` lists one sheet, `--sheet customer` the other. It measures each dimension in its view
 but has no solid: whether a point lies on the part is **not** checked. Name the dimensions after
 values, then D01 finds a wrong point.

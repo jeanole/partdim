@@ -37,16 +37,18 @@ PLANES = {"xy": ("x", "y", (0.0, 0.0, 1.0)),
           "yz": ("y", "z", (1.0, 0.0, 0.0))}
 MAX_VIEWS = 12
 
+# a place: of the part, or of a part of an assembly, MEMBER.NAME
+PLACE = rf"{NAME}(?:\.{NAME})*"
 STR = r'(?: ("[^"]*"))?'
 # where "nominal(…)" stood: its brackets are taken out before
 NOMINAL = "\0"
 TAIL = rf"(?: ({'|'.join(SIDES)}|true))?( {NOMINAL})?{STR}( ref)?"
 MEASURES = {
-    "hole": rf"hole ({NAME})",
-    "angle": rf"angle ({NAME}) from ({NAME}) to ({NAME})",
-    "dia": rf"dia ({NAME})(?: about ({NAME}))?",
-    "radius": rf"radius ({NAME}) about ({NAME})",
-    "length": rf"({NAME}) to ({NAME})",
+    "hole": rf"hole ({PLACE})",
+    "angle": rf"angle ({PLACE}) from ({PLACE}) to ({PLACE})",
+    "dia": rf"dia ({PLACE})(?: about ({PLACE}))?",
+    "radius": rf"radius ({PLACE}) about ({PLACE})",
+    "length": rf"({PLACE}) to ({PLACE})",
 }
 # what a view may say in its brackets: name -> how it is read
 ARGUMENTS = {
@@ -115,7 +117,12 @@ def _direction(d: Sheet, text: str) -> tuple:
         return AXES[text]
     if text in d.frames:
         return tuple(d.frames[text]["axis"])
-    v = x.compute(text, d.values)
+    try:
+        v = x.compute(text, d.values)
+    except TextError as e:
+        if "." in text and re.fullmatch(PLACE, text) and e.rule == "D02":
+            raise TextError(rule="D02", code="frame", name=text) from None
+        raise
     if not isinstance(v, (list, tuple)) or len(v) != 3:
         raise TextError(rule="D23", code="direction")
     return _unit([x.number(c, "a direction") for c in v])
@@ -206,7 +213,7 @@ def _place(d, text: str) -> dict:
     if missing := {"origin", "z"} - set(out):
         raise TextError(code="arguments", needed=", ".join(
             f"{n}:" for n in sorted(missing)))
-    o = (d.spot(out["origin"]) if re.fullmatch(NAME, out["origin"])
+    o = (d.spot(out["origin"]) if re.fullmatch(PLACE, out["origin"])
          else _three(x.compute(out["origin"], d.values)))
     axis = _direction(d, out["z"])
     # left out, x is the global x, near that axis the global y
@@ -302,7 +309,7 @@ def _folded_names(d, text: str) -> list:
     inner = x.parse(r"\[(.+)\]", "fold", text)[1]
     out = []
     for part in x.split(inner, ","):
-        m = re.fullmatch(rf"({NAME})(?: ({'|'.join(SIDES)}))?", part.strip())
+        m = re.fullmatch(rf"({PLACE})(?: ({'|'.join(SIDES)}))?", part.strip())
         if not m or m[1] in [n for n, _ in out]:
             raise TextError(code="argument", text=part.strip())
         if m[1] not in d.frames:
@@ -412,6 +419,8 @@ def _hole(d, frame: str) -> tuple:
     (it is not turned), only the equal round holes are counted."""
     if frame not in d.frames:
         raise TextError(rule="D02", code="frame", name=frame)
+    if "." in frame:                  # whose holes are alike is not known
+        raise TextError(rule="D04", code="hole_member", name=frame)
     o, a = d.axis_of(frame)
     if "profile" in d.form:
         try:
@@ -472,30 +481,30 @@ def _round_holes(d, frame: str, o, a) -> tuple:
 
 
 def _axis(d, rest, view):
-    if m := re.fullmatch(rf"ring\((?:center: ({NAME}), )?d: (.+)\)", rest):
+    if m := re.fullmatch(rf"ring\((?:center: ({PLACE}), )?d: (.+)\)", rest):
         o, a = d.axis_of(m[1])
         partdim._full(d.axes, partdim.MAX_LINES, "axes")
         d.axes.append({"ring": x.number(x.compute(m[2], d.values), "d"),
                        "about": (o, a), "view": view})
         return
-    if m := re.fullmatch(rf"({NAME}) to ({NAME}) about ({NAME})", rest):
+    if m := re.fullmatch(rf"({PLACE}) to ({PLACE}) about ({PLACE})", rest):
         partdim._full(d.axes, partdim.MAX_LINES, "axes")
         d.axes.append({"arc": [d.spot(n) for n in m.groups()], "view": view})
         return
-    m = x.parse(rf"({NAME}) to ({NAME})", "axis", rest)
+    m = x.parse(rf"({PLACE}) to ({PLACE})", "axis", rest)
     partdim._full(d.axes, partdim.MAX_LINES, "axes")
     d.axes.append({"points": [d.spot(m[1]), d.spot(m[2])], "view": view})
 
 
 def _line(d, rest, view):
-    m = x.parse(rf"(hidden|thin) ({NAME}) to ({NAME})", "line", rest)
+    m = x.parse(rf"(hidden|thin) ({PLACE}) to ({PLACE})", "line", rest)
     partdim._full(d.lines, partdim.MAX_LINES, "lines")
     d.lines.append({"kind": m[1], "points": [d.spot(m[2]), d.spot(m[3])],
                     "view": view})
 
 
 def _note(d, rest, view):
-    m = x.parse(rf'"([^"]*)"(?: at ({NAME}))?', "note", rest)
+    m = x.parse(rf'"([^"]*)"(?: at ({PLACE}))?', "note", rest)
     partdim._full(d.notes, partdim.MAX_NOTES, "notes")
     d.notes.append({"text": x.fill(m[1], d.values), "view": view,
                     "at": d.spot(m[2]) if m[2] else None})
@@ -503,7 +512,7 @@ def _note(d, rest, view):
 
 def _lettering(d, rest, view):
     """What stands on the part itself, written as Partdown's ``text(…)``."""
-    m = x.parse(rf'text\("([^"]*)", height: (.+), at: ({NAME})\)',
+    m = x.parse(rf'text\("([^"]*)", height: (.+), at: ({PLACE})\)',
                 "lettering", rest)
     partdim._full(d.letterings, partdim.MAX_NOTES, "letterings")
     d.letterings.append({
@@ -512,7 +521,7 @@ def _lettering(d, rest, view):
 
 
 def _finish(d, rest, view):
-    m = x.parse(rf'({NAME}) ra (.+?)(?: to (.+?))?(?: "([^"]*)")?', "finish",
+    m = x.parse(rf'({PLACE}) ra (.+?)(?: to (.+?))?(?: "([^"]*)")?', "finish",
                 rest)
     ra = [f"{x.number(x.compute(z, d.values), 'ra'):g}" for z in m.group(2, 3)
           if z]
@@ -547,7 +556,7 @@ def _row_stmt(d, rest, _view):
 
 
 def _flow(d, rest, view):
-    m = x.parse(rf"({NAME}) to ({NAME})", "flow", rest)
+    m = x.parse(rf"({PLACE}) to ({PLACE})", "flow", rest)
     d.flow = (d.spot(m[1]), d.spot(m[2]), view)
 
 
@@ -835,6 +844,20 @@ def _in_halves(m: dict, cam: Camera) -> tuple | None:
     return axis
 
 
+def _own_value(name: str, values: dict):
+    """The value a dimension is named like, ``l`` or ``nozzle_1.l`` of a part
+    of an assembly; ``None`` where there is none."""
+    if (own := partdim._spelled(name, values)) is not None:
+        return values[own]
+    for part in name.split("."):
+        own = (partdim._spelled(part, values) if isinstance(values, dict)
+               else None)
+        if own is None:
+            return None
+        values = values[own]
+    return values
+
+
 def _measure(d: Sheet, m: dict) -> None:
     """``value`` and ``printed`` of a dimension, as its view shows it."""
     cam = camera(d, d.view(m["view"]))
@@ -871,15 +894,14 @@ def _measure(d: Sheet, m: dict) -> None:
             _whole(m, value, real)
     if value < partdim.SMALLEST:
         raise TextError(rule="D07", code="nothing", name=name)
-    own = partdim._spelled(name, d.values)
-    if own is not None and isinstance(d.values[own], (int, float)) \
-            and not isinstance(d.values[own], bool) \
-            and abs(d.values[own] - m.get("nominal", value)) > 0.01:
+    own = _own_value(name, d.values)
+    if isinstance(own, (int, float)) and not isinstance(own, bool) \
+            and abs(own - m.get("nominal", value)) > 0.01:
         if "nominal" in m:
             raise TextError(rule="D01", code="nominal_value", name=name,
-                            nominal=m["nominal"], value=d.values[own])
+                            nominal=m["nominal"], value=own)
         raise TextError(rule="D01", code="differs", name=name,
-                        measured=value, value=d.values[own])
+                        measured=value, value=own)
     m["value"] = value
     m["tolerance"] = d.tolerances.get(name.lower())
     _near_nominal(d, m)
@@ -981,7 +1003,8 @@ def read(text: str, values: dict, frames: dict | None = None,
 
     ``values``      name -> number, text, true/false, ``None``, row or rows
     ``frames``      name -> ``{"origin": [x, y, z], "axis": [x, y, z]}``,
-                    perhaps with ``"x"``, where its x points
+                    perhaps with ``"x"``, where its x points; that of a part of
+                    an assembly is named ``"nozzle_1.end_b"``
     ``points``      name -> ``[x, y, z]``, or ``[r, z]`` of the half section
     ``tolerances``  name -> ``{"fit": "H7"}`` or ``{"plus": 0, "minus": 0.1}``,
                     these perhaps with ``"nominal"``, the size to print

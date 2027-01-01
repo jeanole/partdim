@@ -92,6 +92,8 @@ MESSAGES = {
                      "the value is {value:.10g}",
     "nominal_two": 'the dimension "{name}" has the nominal {nominal:.10g}, '
                    "the tolerance of this name {tolerance:.10g}",
+    "hole_member": '"{name}": the holes of one part of an assembly are not '
+                   "counted yet",
     "hole_none": 'the part has no hole at "{name}"',
     "axis_aslant": '"{name}": the view {view} looks at the axis at a slant',
     "foreshortened": '"{name}": the view {view} shows {shown:.2f} of '

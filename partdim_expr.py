@@ -431,8 +431,8 @@ def _kept(expression: str):
 
 
 def fill(text: str, values) -> str:
-    """``{name}``, ``{row.column}`` and ``{name:.1f}`` replaced by the
-    values."""
+    """``{name}``, ``{row.column}``, ``{group.member.name}`` and
+    ``{name:.1f}`` replaced by the values."""
 
     def value(m):
         x = values
@@ -451,7 +451,7 @@ def fill(text: str, values) -> str:
                             text=m[0]) from None
 
     work(5 + len(text) / 20)
-    place = r"\{(\w+(?:\.\w+)?)(?::(\.?\d?[gf]))?\}"
+    place = r"\{(\w+(?:\.\w+)*)(?::(\.?\d?[gf]))?\}"
     if m := re.search(r"\{[^}]*\}?|\}", re.sub(place, "", text)):
         raise TextError(rule="D14", code="placeholder", text=m[0])
     out = re.sub(place, value, text)

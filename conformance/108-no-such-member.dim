@@ -1,0 +1,6 @@
+// expect: error D02
+// rule: a member that is not there is an error
+// part: nozzles.json
+partdim 0.3
+view F = look(from: [0, 0, -1], up: y)
+dim a: nozzle_1.end_b to nozzle_3.end_b below in F

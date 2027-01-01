@@ -439,6 +439,11 @@ view it stands; the rest of the arrangement is up to the program that draws.
 - `nominal(w, within: 1)` after the side of a length, a diameter or a radius prints the value `w` and checks that the
   part comes near it: [a standard that rounds](#a-standard-that-rounds).
 
+**An assembly.** A place of one of its parts is `nozzle_1.end_b`, a value of it `{nozzle_1.da:g}`, and a dimension
+named `nozzle_1.l` is checked against the value `l` of that part
+([`nozzles.dim`](../examples/views/nozzles.dim)). `hole` does not count the holes of a single part yet.
+[The rules](../SPEC-0.3.md#the-parts-of-an-assembly).
+
 A length the view shows foreshortened is refused:
 
 ```text

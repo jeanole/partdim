@@ -1,0 +1,11 @@
+partdim 0.3
+// Two nozzles on a ring. The places and values are those of the parts,
+// placed in the assembly by the program that hands them over.
+
+view F = look(from: [0, 0, -1], up: y)
+
+dim span: nozzle_1.end_b to nozzle_2.end_b below in F when n > 1
+each i in 1..n {
+  dim nozzle_#.l: nozzle_#.end_a to nozzle_#.end_b left in F
+  note "{nozzle_#.da:g} x {nozzle_#.s:g}" at nozzle_#.end_b in F
+}

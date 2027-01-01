@@ -1,0 +1,16 @@
+// expect: ok
+// rule: a place and a value of one part of an assembly are MEMBER.NAME
+// shows: span | length | 120 | 120.0
+// shows: nozzle_1.l | length | 80 | 80.0
+// shows: nozzle_2.l | length | 60 | 60.0
+// note: 60.3 x 2
+// warnings: 0
+// part: nozzles.json
+partdim 0.3
+view F = look(from: [0, 0, -1], up: y)
+dim span: nozzle_1.end_b to nozzle_2.end_b below in F
+each i in 1..n {
+dim nozzle_#.l: nozzle_#.end_a to nozzle_#.end_b left in F
+}
+note "{nozzle_1.da:g} x {nozzle_1.s:g}" at nozzle_1.end_b in F
+note "absent" at nozzle_3.end_b in F when n > 2
