@@ -238,6 +238,11 @@ def _views(d: partdim_views.Sheet):
             what = "from " + at(v["from"])
             if "about" in v:
                 what += f", through {at(v['through'])} and {at(v['to'])}"
+            if "fold" in v:
+                what += ", with " + ", ".join(
+                    f"{h['hole']} turned {h['side']} by "
+                    f"{round(h['angle'], 2) + 0.0:.10g}°"
+                    for h in v["fold"]["holes"])
         yield f"view: {v['name']}  {v['kind']} {what}"
     for m in d.dimensions:
         printed = " ".join(filter(None, (m["printed"],

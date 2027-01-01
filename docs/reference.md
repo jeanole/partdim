@@ -12,6 +12,7 @@ All but the last chapter is about version 0.2. Every example below is a file in 
 - [Sheets, conditions, repeats](#sheets-conditions-repeats)
 - [What is checked](#what-is-checked)
 - [Views of your own: version 0.3](#views-of-your-own-version-03) · [A section that bends](#a-section-that-bends) ·
+  [Holes turned into a section](#holes-turned-into-a-section) ·
   [A standard that rounds](#a-standard-that-rounds)
 
 ## The file and its part
@@ -513,6 +514,68 @@ d             diameter          100  ⌀100.0  in A
   turn, so depth, diameter and place along the axis are true.
 - From one half into the other only a length along the axis is measured. The angle between the taps belongs into the
   view along the axis, here F.
+
+### Holes turned into a section
+
+A bent section has two halves. Where more holes stand at more angles, `fold` turns them one by one into a flat section
+([`folded.dim`](../examples/views/folded.dim)):
+
+```partdim
+partdim 0.3
+// A ring with two kinds of taps and a vent, each at its own angle. One flat
+// section shows them all: single holes are turned into its plane.
+
+point O = [0, 0, 0]
+point P1 = [da/2 * cos(w1), da/2 * sin(w1), 0]      // beside tap_1
+point W1 = [d/2 * cos(w1), d/2 * sin(w1), l1 + dt/2]
+point P2 = [da/2 * cos(w2), da/2 * sin(w2), 0]      // beside tap_2
+point B2 = [da/2 * cos(w2), da/2 * sin(w2), l2 - 10]
+point P3 = [da/2 * cos(w3), da/2 * sin(w3), 0]      // beside the vent
+point Q = [0, da/2, l]
+point M2 = [(da/2 - 10) * cos(w2), (da/2 - 10) * sin(w2), l2 - 10]  // on the axis of tap_2
+point R = [0, -da/2, 0]
+point S = [0, -da/2, l]
+
+view F = look(from: z)
+view A = section(from: x, through: O, about: z, fold: [tap_1, tap_2, vent left],
+                 mark: F, beside: F)
+
+dim l: R to S left in A
+dim l1: P1 to tap_1 right in A
+dim l2: P2 to tap_2 left in A
+dim l3: P3 to vent left in A
+dim step: tap_1 to tap_2 right in A
+dim dt: dia W1 about tap_1 in A
+dim slant: angle tap_2 from B2 to M2 in A
+dim da: dia Q above in A
+dim w12: angle O from tap_1 to tap_2 in F
+```
+
+`partdim examples/views/folded.dim` prints:
+
+```text
+view: F  look from [0, 0, 1]
+view: A  section from [1, 0, 0], with tap_1 turned right by 30°, tap_2 turned left by -30°, vent turned left by 90°
+l             length             60  60.0  in A
+l1            length             15  15.0  in A
+l2            length             45  45.0  in A
+l3            length             12  12.0  in A
+step          length             30  30.0  in A
+dt            diameter            8  ⌀8.0  in A
+slant         angle              45  45.0°  in A
+da            diameter          200  ⌀200.0  in A
+w12           angle             120  120.0°  in F
+```
+
+- Each name in `fold` is the frame of a hole. It is turned about `about` to the side it stands nearer to; `vent left`
+  says the side, and has to where both are equally near. The sides are `left` and `right` where the axis
+  stands upright in the view, `above` and `below` where it lies.
+- Places beside a folded hole, at its own angle, are measured after the turn. All others lie in the cutting plane.
+- Between two different angles only a length along the axis is measured, as `step` here. The angle between the
+  holes belongs into the view along the axis.
+- A hole whose axis passes the axis of the turn at a distance is refused, and so is one whose frame starts on it.
+- **Not checked:** whether the body around a hole looks the same in the plane it is turned into. A program that draws
+  has to.
 
 ### A standard that rounds
 

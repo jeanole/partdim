@@ -61,8 +61,7 @@ disagree with.
 
 ## 9. Single holes turned into a section
 
-- *Today:* a section of 0.3 may bend once, at an axis. Each half shows what lies in it.
-- *The gap:* a ring with two kinds of taps, or a vent that lies in neither half.
-- *Proposed:* `fold: [tap_3, vent]` turns single holes into the picture. Right only where the body around the hole is the
-  same all the way round, and where two of them do not partly cover each other; mostly only a program with the
-  solid can tell.
+- *Today:* `fold: [tap_3, vent]` turns them into a flat section. PartDim checks where the holes stand; whether the
+  body lets them be turned only a program with the solid can tell.
+- *The gap:* a hole that crosses the axis, and `fold` in a section that bends. Both are refused.
+- *Open:* should the view along the axis show which holes were turned?

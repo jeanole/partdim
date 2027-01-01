@@ -86,6 +86,7 @@ front from DIRECTION [up DIRECTION]          another front view; once, before th
 view F = look(from: front)                   front back left right top bottom, x y z, [a, b, c], a frame
 view A = section(from: right, through: P, mark: F)    cut through P, its line drawn on F
 view B = section(from: D, through: P, about: z, to: Q, mark: F)   bent at the axis: half through P, half through Q
+view C = section(from: D, through: P, about: z, fold: [h1, h2 right])   flat, the holes at these frames turned into it
 view Z = detail(of: A, at: P, d: 8, scale: 5)         enlarged circle
   … beside: F  under: F  title: "…"  hidden: true  turn: 30  behind: false
 point NAME = [x, y, z]                       or [r, z], the half section: the plane yz
@@ -116,7 +117,8 @@ values, then D01 finds a wrong point.
 | D28 | foreshortened, or the axis stands at a slant in this view | another view, a side, or `true` |
 | D29 | the text states a tolerance | put it in the part |
 | D30 | measured further from `nominal(…)` than `within` | correct the points or the value; widen `within` only if the standard rounds so |
-| D31 | a place off both halves of a bent section, or a section that cannot bend so | take a point on the half; `from` square to the axis and to `through` |
+| D31 | a place off both halves of a bent section or not beside a folded hole, or a section that cannot bend so | take a point on the half; `from` square to the axis and to `through` |
+| D32 | a hole that cannot be turned into the section | name its side, or give it a view of its own |
 
 ## Loop
 

@@ -1,0 +1,15 @@
+// expect: ok
+// rule: beside a hole turned into a section a measure is true
+// shows: depth | length | 12.426 | 12.4
+// shows: step | length | 12 | 12.0
+// warnings: 2
+// part: block.json
+partdim 0.3
+point O = [0, 0, 0]
+point P = [0, 30, 0]
+point Q = [30, 30, 12]
+point I = [30 - 12.426 * sin(45), 30 - 12.426 * cos(45), 12]
+frame t = place(origin: Q, z: [1, 1, 0])
+view A = section(from: x, through: O, about: z, fold: [t])
+dim depth: I to Q above in A
+dim step: P to Q right in A
