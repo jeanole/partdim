@@ -156,6 +156,9 @@ MESSAGES = {
             "here",
     "argument": '"{text}" has no place in these brackets',
     "arguments": "the brackets need {needed}",
+    "extra_host": '"{word}": this program adds nothing by itself',
+    "extra_kind": "this program adds no {kind}",
+    "extra_name": 'this program adds nothing called "{name}"',
     # what the shape has
     "place": _where,
     "frame": 'no frame "{name}"',

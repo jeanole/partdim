@@ -54,7 +54,7 @@ def test_a_part_may_state_another_front():
     (HEAD + "view S = section(from: top, mark: X)", "D02"),
     (HEAD + "dim l: A to B in X", "D02"),
     (HEAD + "dim l: A to B in F\ndim L: A to B in F", "D06"),
-    (HEAD + "dim r: radius B about A in F\nextra auto", "D04"),
+    (HEAD + "dim r: radius B about A in F\nchamfer A", "D04"),
     (HEAD + 'dim l: A to B "<> %%p0.1" in F', "D29"),
     (HEAD + "point C = [1, 2, 3] on yz", "D23"),
     (HEAD + "dim h: hole bolt in F", "D02"),
@@ -600,3 +600,66 @@ def test_the_command_reads_an_assembly_within_an_assembly(tmp_path, capsys):
     for wrong in ({"b": {"l": [[1]]}}, {"b": {"l": 1e99}}, deep):
         assert run({"g": wrong}) == 1
         assert '"g" is' in capsys.readouterr().err
+
+
+EXTRAS = {"dims": ["n_1.l", "n_2.l", "n_2.angle"], "overall": ["L", "W"],
+          "balloons": ["n_1", "n_2"]}
+
+
+@pytest.mark.parametrize("lines, dims, overall, balloons", [
+    ("", 0, 0, 0), ("extra auto", 3, 2, 2), ("extra none", 0, 0, 0),
+    ("extra auto dims", 3, 0, 0), ("extra auto\nextra none dims", 0, 2, 2),
+    ("extra none dims\nextra auto", 3, 2, 2),
+    ("extra auto\nextra none dims on customer", 3, 2, 2),
+    ("extra auto\nextra none dims on workshop", 0, 2, 2),
+    ("extra auto when 1 > 2", 0, 0, 0),
+    ("without n_2.angle\nextra auto", 2, 2, 2),
+    ("extra auto\nwithout n_2", 3, 2, 1),
+    ("extra auto\nwithout n_2 on customer", 3, 2, 2),
+    ("extra auto\nwithout n_9 when 1 > 2", 3, 2, 2),
+    ("extra auto\neach i in 1..2 {\nwithout n_#.l\n}", 1, 2, 2),
+    # a dimension of the text comes first, where it stands
+    ("extra auto\ndim N_1.l: a.p to a.q left in F", 2, 2, 2),
+    ("extra auto\ndim l: a.p to a.q left in F", 3, 1, 2),
+    ("extra auto\ndim n_1: a.p to a.q left in F", 3, 2, 2),
+    ("extra auto\ndim n_1.l: a.p to a.q left in F on customer", 3, 2, 2)])
+def test_what_the_host_is_to_add(lines, dims, overall, balloons):
+    given = json.dumps(EXTRAS)
+    d = of_assembly(lines, extras=EXTRAS)
+    assert {k: len(v) for k, v in d.extra.items()} == {
+        "dims": dims, "overall": overall, "balloons": balloons}
+    assert json.dumps(EXTRAS) == given
+
+
+@pytest.mark.parametrize("line, extras, rule, code", [
+    ("extra auto", None, "D04", "extra_host"),
+    ("extra none", None, "D04", "extra_host"),
+    ("without n_1", None, "D04", "extra_host"),
+    ("extra auto welds", EXTRAS, "D04", "extra_kind"),
+    ("extra auto sizes", EXTRAS, "D03", "syntax"),
+    ("extra", EXTRAS, "D03", "syntax"),
+    ("without n_2.angel", EXTRAS, "D02", "extra_name"),
+    ("", {"sizes": []}, "D24", "data"), ("", [], "D24", "data"),
+    ("", {"dims": "n_1"}, "D24", "data"), ("", {"dims": ["a b"]}, "D24", "data")])
+def test_what_is_refused_of_what_the_host_adds(line, extras, rule, code):
+    with pytest.raises(PartError) as e:
+        of_assembly(line, extras=extras)
+    assert (e.value.rule, e.value.code) == (rule, code)
+
+
+def test_the_tolerance_of_an_added_dimension_is_not_missed():
+    t = {"n_1.l": {"plus": 1, "minus": 1}}
+    assert not of_assembly("extra auto", extras=EXTRAS, tolerances=t).warnings
+    assert of_assembly("extra auto\nwithout n_1.l", extras=EXTRAS,
+                       tolerances=t).warnings
+
+
+def test_the_command_lists_what_is_to_be_added(capsys):
+    case = str(DOCS.parent / "conformance" / "110-what-the-program-adds.dim")
+    part = ["--part", str(DOCS.parent / "conformance/parts/extras.json")]
+    assert partdim_cli.main([case, *part]) == 0
+    out = capsys.readouterr().out
+    assert "extra: dims  nozzle_2.l\n" in out and "extra: balloons" in out
+    assert partdim_cli.main([case, *part, "--json", "--sheet", "customer"]) == 0
+    assert json.loads(capsys.readouterr().out)["extra"] == {
+        "dims": ["nozzle_2.l"], "balloons": []}

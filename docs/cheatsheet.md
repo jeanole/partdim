@@ -78,7 +78,7 @@ STATEMENT on workshop|customer when CONDITION
 
 A draft: it may still change. Take it for a part that is not turned, or to choose the views yourself. Rules
 1 to 8 hold here, too, but **every dimension says its view**, and points are measured from, not sizes looked up: there is no
-`dim l` alone, `dim hole FRAME`, `chamfer`, `extra auto` or `open`. [Complete files](../examples/views).
+`dim l` alone, `dim hole FRAME`, `chamfer` or `open`, and `extra auto` means something else. [Complete files](../examples/views).
 
 ```text
 partdim 0.3                                  first line of every file
@@ -105,6 +105,8 @@ line hidden|thin P to Q in F
 note "text" [at P in F]                      without a place: a line under the drawing
 finish P ra 3.2 [to 6.3] ["text"] in F
 lettering text("SN 7", height: 3, at: P) in F         engraved, true size
+extra auto|none [dims|overall|balloons|welds]         what the drawing program adds by itself, if it can
+without NAME                                 … except this one
 table, row, flow, each, when, on workshop|customer    as in 0.2; flow P to Q in F
 ```
 

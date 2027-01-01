@@ -444,6 +444,11 @@ named `nozzle_1.l` is checked against the value `l` of that part
 ([`nozzles.dim`](../examples/views/nozzles.dim)). `hole` does not count the holes of a single part yet.
 [The rules](../SPEC-0.3.md#the-parts-of-an-assembly).
 
+**What the program adds.** Where a program that draws can annotate by itself, `extra auto` asks for it, `extra none welds`
+leaves out a kind (`dims`, `overall`, `balloons`, `welds`) and `without nozzle_2.angle` a single item. A dimension you
+write replaces the added one of its name. The names come from that program; where it has none, these lines are
+refused. [The rules](../SPEC-0.3.md#what-the-program-adds).
+
 A length the view shows foreshortened is refused:
 
 ```text
@@ -454,7 +459,7 @@ line 9: "t": the view F shows 80.00 of 94.34 mm, foreshortened [D28]
 `partdim_views.read` does the same ([its arguments](../SPEC-0.3.md#in-the-tool)).
 
 **Not checked:** whether a point lies on the part. Only a program with the solid can tell. A dimension
-named after a value still has to measure it. Nor are there sizes by value, `chamfer`, `extra auto` and the list of
+named after a value still has to measure it. Nor are there sizes by value, `chamfer` and the list of
 open sizes; these are only in 0.2.
 
 ### A section that bends

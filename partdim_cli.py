@@ -17,11 +17,11 @@ import partdim_views
 from partdim_expr import MAX_NUMBER, PartError, Values, statements
 
 KEYS = ("values", "points", "frames", "profile", "holes", "threads",
-        "tolerances", "unread")
+        "tolerances", "unread", "extras")
 RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
 VIEWS = ("sheet", "front", "views", "dimensions", "axes", "lines", "notes",
-         "letterings", "finishes", "tables", "flow", "warnings")
+         "letterings", "finishes", "tables", "flow", "extra", "warnings")
 MAX_GROUPS = 10         # assemblies inside one another
 OPEN = {"z": "z = {:.10g}", "hole": "hole diameter {:.10g}",
         "position": "position of a hole {:.10g}", "around": "angle {:.10g}°",
@@ -150,6 +150,7 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
             reason = f"no shape from {part.name}: {e}"
             warnings.append(reason)
     try:
+        data.pop("extras", None)        # only 0.3 knows them
         out = partdim.read(text, **data)
     except PartError as e:
         if e.rule in ("D03", "D04"):    # or a later release knows it
@@ -225,7 +226,7 @@ def views_of(text: str, data: dict, on: str) -> partdim_views.Sheet:
         text, data.get("values", {}), data.get("frames"), on,
         data.get("tolerances"), {k: data[k] for k in (
             "profile", "holes", "threads", "unread", "cylinders")
-            if k in data}, data.get("points"))
+            if k in data}, data.get("points"), data.get("extras"))
 
 
 def _views(d: partdim_views.Sheet):
@@ -267,6 +268,9 @@ def _views(d: partdim_views.Sheet):
         for r in [t["columns"], *t["rows"]]:
             if r:
                 yield "       " + " | ".join(map(plain, r))
+    for kind, names in d.extra.items():
+        if names:
+            yield f"extra: {kind}  " + ", ".join(names)
     for n in d.notes:
         yield f"note: {plain(n['text'])}" + (
             f"  at {at(n['at'])}  in {n['view']}" if n["at"] else "")
