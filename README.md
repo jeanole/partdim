@@ -249,7 +249,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.3.0, early: the language may still change. Version 0.3 of the language is a draft.
+Version 0.3.1, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 86 cases; `run.py` meets
@@ -266,7 +266,7 @@ Version 0.3.0, early: the language may still change. Version 0.3 of the language
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
 
-**Since 0.3.0, not released yet:** in files of version 0.3 a section may bend at an axis (`about`, `to`), and
+**New in 0.3.1:** in files of version 0.3 a section may bend at an axis (`about`, `to`), and
 `nominal(…)` prints the rounded size of a standard and checks it. A `nominal` in the tolerance data of a part, which
 0.3.0 passed over there, is now printed and checked as in 0.2: such a drawing may print another number, or be refused
 where the part lies outside its tolerance. A program that draws should refuse a section with `about` until it can cut
