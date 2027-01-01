@@ -83,6 +83,15 @@ MESSAGES = {
     "detail_detail": "a detail of a detail",
     "tolerance_text": '"{name}" states a tolerance: it belongs to the part, '
                       "the dimension of its name prints it",
+    "nominal_size": "nominal(…) has a value above 0 and a within above 0",
+    "nominal_kind": '"{name}": nominal(…) belongs to a length, a diameter or '
+                    "a radius",
+    "nominal_off": 'the dimension "{name}" measures {measured:.10g}, more '
+                   "than {within:.10g} off its nominal {nominal:.10g}",
+    "nominal_value": 'the dimension "{name}" has the nominal {nominal:.10g}, '
+                     "the value is {value:.10g}",
+    "nominal_two": 'the dimension "{name}" has the nominal {nominal:.10g}, '
+                   "the tolerance of this name {tolerance:.10g}",
     "hole_none": 'the part has no hole at "{name}"',
     "axis_aslant": '"{name}": the view {view} looks at the axis at a slant',
     "foreshortened": '"{name}": the view {view} shows {shown:.2f} of '

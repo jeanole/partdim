@@ -96,6 +96,7 @@ dim NAME: dia P [about FRAME] in F           diameter about the z axis, or that 
 dim NAME: radius P about Q in F
 dim NAME: angle P from Q to R in F           angle at P
 dim NAME: hole FRAME in F                    count, diameter, depth, sinks, thread
+  … nominal(VALUE, within: 1)                after the side: prints VALUE, refused if measured further off
   … "%%c<> text"  ref                         after the side, before in F
 axis P to Q [about C] | axis ring(d: k) [in F]
 line hidden|thin P to Q in F
@@ -113,6 +114,7 @@ values, then D01 finds a wrong point.
 | --- | --- | --- |
 | D28 | foreshortened, or the axis stands at a slant in this view | another view, a side, or `true` |
 | D29 | the text states a tolerance | put it in the part |
+| D30 | measured further from `nominal(…)` than `within` | correct the points or the value; widen `within` only if the standard rounds so |
 
 ## Loop
 
