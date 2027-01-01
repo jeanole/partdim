@@ -22,6 +22,7 @@ RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
 VIEWS = ("sheet", "front", "views", "dimensions", "axes", "lines", "notes",
          "letterings", "finishes", "tables", "flow", "warnings")
+MAX_GROUPS = 10         # assemblies inside one another
 OPEN = {"z": "z = {:.10g}", "hole": "hole diameter {:.10g}",
         "position": "position of a hole {:.10g}", "around": "angle {:.10g}°",
         "hole_depth": "depth of a hole {:.10g}",
@@ -89,9 +90,15 @@ def read_part(path: pathlib.Path, overrides: dict | None = None) -> tuple:
     return data, []
 
 
-def _fault(x) -> str | None:
+def _fault(x, depth: int = 0) -> str | None:
     """What is wrong with a value: it is a number, a text, true, false or
-    none, a list or a row of those, or a table, a list of rows."""
+    none, a list or a row of those, or a table, a list of rows. The values of
+    an assembly within an assembly are objects in an object."""
+    if isinstance(x, dict) and depth < MAX_GROUPS:
+        for y in x.values():
+            if isinstance(y, dict) and (fault := _fault(y, depth + 1)):
+                return fault
+        x = {n: y for n, y in x.items() if not isinstance(y, dict)}
     inner = x if isinstance(x, list) else [x]
     inner = [y for i in inner for y in (
         i.values() if isinstance(i, dict) else [i])]

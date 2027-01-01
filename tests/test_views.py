@@ -581,3 +581,22 @@ def test_a_member_that_is_absent():
     line = 'note "{g.b.l:g}" at g.b.p in F when g != none'
     assert not of_assembly(line, {"g": None}).notes
     assert of_assembly(line, {"g": {"b": {"l": 4}}}).notes[0]["text"] == "4"
+
+
+def test_the_command_reads_an_assembly_within_an_assembly(tmp_path, capsys):
+    def run(values):
+        (tmp_path / "a.json").write_text(json.dumps({
+            "values": values, "frames": NOZZLES}))
+        return partdim_cli.main([str(tmp_path / "a.dim")])
+
+    (tmp_path / "a.dim").write_text(
+        "partdim 0.3\nview F = look(from: z)\n"
+        'dim g.b.l: a.p to g.b.p below in F\nnote "{g.b.l:g}"\n')
+    assert run({"g": {"b": {"l": 40}}}) == 0
+    assert "note: 40" in capsys.readouterr().out
+    deep = 1
+    for _ in range(30):
+        deep = {"b": deep}
+    for wrong in ({"b": {"l": [[1]]}}, {"b": {"l": 1e99}}, deep):
+        assert run({"g": wrong}) == 1
+        assert '"g" is' in capsys.readouterr().err
