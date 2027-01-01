@@ -250,7 +250,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.3.1, early: the language may still change. Version 0.3 of the language is a draft.
+Version 0.3.2, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 88 cases; `run.py` meets
@@ -266,6 +266,10 @@ Version 0.3.1, early: the language may still change. Version 0.3 of the language
 - **Not covered in 0.2:** parts that are not turned (of one that is turned but for a flat or a handle,
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.3.2:** in files of version 0.3 single holes may be turned into a flat section (`fold`), for parts with holes at
+more angles than a bent section can show. A program that draws should refuse a section with `fold` until it can turn the
+holes; it would leave them out instead. Whether the body around a hole lets it be turned is for that program to check.
 
 **New in 0.3.1:** in files of version 0.3 a section may bend at an axis (`about`, `to`), and
 `nominal(…)` prints the rounded size of a standard and checks it. A `nominal` in the tolerance data of a part, which
