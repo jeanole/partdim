@@ -1,0 +1,10 @@
+// expect: ok
+// rule: a dimension may print a rounded value and says how far the measured one is off
+// part: block.json
+// shows: step | length | 60 | 60.5
+// warnings: 2
+partdim 0.3
+point A = [0, 0, 0]
+point H = [0, 0, 60]
+view F = look(from: front)
+dim step: A to H left nominal(60.5, within: 1) in F

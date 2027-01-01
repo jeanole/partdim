@@ -1,0 +1,8 @@
+// expect: error D30
+// rule: a dimension measures its nominal to within what it says
+// part: block.json
+partdim 0.3
+point A = [0, 0, 0]
+point H = [0, 0, 60]
+view F = look(from: front)
+dim step: A to H left nominal(62, within: 1) in F

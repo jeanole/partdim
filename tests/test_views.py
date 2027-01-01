@@ -119,6 +119,64 @@ def test_sides_radii_and_brackets():
         "30.0", "50.0", "(R50.0)", "50.8"]
 
 
+def test_a_nominal_is_printed_and_checked():
+    line = 'dim w: A to B left nominal(w, within: 1) "<> high" ref in F'
+    d = read(HEAD + line, w=40.9)
+    m = d.dimensions[0]
+    assert (m["value"], m["nominal"], m["printed"]) == (
+        40, 40.9, "(40.9 high)")
+    assert "within" not in m
+    d = read(HEAD + "dim a: dia B nominal(61, within: 1) in F\n"
+             "dim r: radius B about A nominal(max(50.5, 1), within: 2 / 4) "
+             "in F\ndim b: A to B below in F")
+    assert [m["printed"] for m in d.dimensions] == ["⌀61.0", "R50.5", "30.0"]
+    assert "nominal" not in d.dimensions[2]
+
+
+@pytest.mark.parametrize("line, rule, code", [
+    ("left nominal(w, within: 1)", "D30", "nominal_off"),
+    ("left nominal(40.5, within: 1)", "D01", "nominal_value"),
+    ("left nominal(w)", "D03", "arguments"),
+    ("left nominal(w, 1)", "D03", "arguments"),
+    ("left nominal(w, within: 1, within: 2)", "D03", "arguments"),
+    ("left nominal(w, within: 0)", "D23", "nominal_size"),
+    ("nominal(w, within: 1) left", "D03", "syntax"),
+    ("left nominal", "D03", "syntax")])
+def test_a_nominal_that_is_refused(line, rule, code):
+    with pytest.raises(PartError) as e:
+        read(HEAD + f"dim w: A to B {line} in F", w=42)
+    assert (e.value.rule, e.value.code, e.value.line) == (rule, code, 5)
+    assert "\0" not in str(e.value)
+
+
+def test_a_nominal_belongs_to_no_angle():
+    with pytest.raises(PartError) as e:
+        read(HEAD + "point C = [30, 0, 0]\n"
+             "dim w: angle A from B to C nominal(53, within: 1) in F")
+    assert e.value.code == "nominal_kind"
+
+
+def test_a_nominal_and_the_tolerance_of_the_part():
+    def one(line, **t):
+        return views.read(f"partdim 0.3\n{HEAD}dim h: A to B left {line}in F",
+                          {}, tolerances={"h": t}).dimensions[0]
+    wide, own = {"plus": 1, "minus": 1}, "nominal(40.9, within: 2) "
+    assert one("", nominal=40.9, **wide)["printed"] == "40.9"
+    assert one(own, **wide)["printed"] == "40.9"
+    assert one(own, nominal=40.9, **wide)["nominal"] == 40.9
+    assert one("nominal(40, within: 1) ", fit="H7")["printed"] == "40.0"
+    for line, t, code in (
+            ("", {"nominal": 42, **wide}, "tolerance_outside"),
+            (own, {"plus": 0.1, "minus": 0.1}, "tolerance_outside"),
+            (own, {"fit": "H7"}, "tolerance_outside"),
+            (own, {"nominal": 40.5, **wide}, "nominal_two"),
+            ("", {"nominal": 40, "fit": "H7"}, "tolerance_place"),
+            ("", {"nominal": "x", **wide}, "tolerance")):
+        with pytest.raises(PartError) as e:
+            one(line, **t)
+        assert e.value.code == code
+
+
 def test_a_dimension_of_the_other_sheet_shows_its_tolerance_there():
     text = "partdim 0.3\n" + HEAD + "dim l: A to B in F on customer"
     fit = {"l": {"plus": 0.1, "minus": 0}}
@@ -184,6 +242,7 @@ def test_the_card_names_every_statement():
 
 @pytest.mark.parametrize("line", [
     'dim a: A to B below "<> x" ref in F', "dim a: A to B true in F",
+    'dim a: A to B left nominal(40.2, within: 1) "<> x" ref in F',
     "dim a: dia P about h in F", "dim a: radius P about A in F",
     "dim a: angle A from P to B in F", "axis A to B", "axis A to B about P",
     "axis ring(d: 9) in F", "line hidden A to B in F", 'note "x" at A in F',

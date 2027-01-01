@@ -65,6 +65,7 @@ dim d: dia P about bore in A
 dim r: radius P about C in Z
 dim b: hole bolt in F
 dim w: angle P from Q to R in F
+dim h: A to B left nominal(h, within: 1) in F
 axis A to B            axis A to B about M        axis ring(d: k) in F
 line thin A to B in F  line hidden A to B in F
 note "text" at P in F  finish P ra 0.8 "text" in Z
@@ -83,6 +84,13 @@ A side is `above`, `below`, `left`, `right`, or `true` for the real length of
 a straight that lies aslant. `ref` puts the number in brackets. `on workshop`
 or `on customer` limits a line to one sheet.
 
+`nominal(VALUE, within: LENGTH)` prints a value in place of the measured size, for a table of a
+standard that rounds: 210 where the geometry gives 209.1. It stands after the side and before the
+text, in which `<>` is then the nominal, and belongs to a length, a diameter or a radius. If the
+measured size is further off than `within`, the dimension is refused (D30); `within` has no default.
+A value of the part with the dimension's name is compared with the nominal instead of the measured
+size (D01).
+
 `lettering` is what is engraved or stamped on the part, written like Partdown's
 `text(…)` and centred on its place. It keeps its true size: `height` is
 millimetres of the part, not of the sheet.
@@ -95,6 +103,11 @@ As in 0.2, section 7: a tolerance belongs to the part, not to a drawing. The
 part hands it over by name (`{"plus": 0.4, "minus": 0}`, `{"fit": "H7"}`) and
 the dimension of that name prints it. A text that writes one itself is
 refused; a limit of a standard may stand in brackets, `"<> (0.5 d ± 0.02 d)"`.
+
+`"nominal"` beside `plus` and `minus` is the size to print, as in 0.2. Where a dimension prints a
+nominal, from there or from `nominal(…)`, the measured size has to lie inside the tolerance around
+it, with a fit at the nominal itself, and the two nominals have to agree (D20).
+
 Not carried over from 0.2 yet: finding the dimension by the tolerance's faces.
 
 ## Notes and arrangement
@@ -118,6 +131,7 @@ The rules of 0.2 hold ([SPEC.md, section 8](SPEC.md#8-rules)), and these:
 | D27 | A section meets the part. | drawing |
 | D28 | A length without a side is not foreshortened in its view, a diameter's axis lies along the view or square to it, and a section line stands on a view the section is square to. | yes |
 | D29 | A dimension does not state a tolerance itself. | yes |
+| D30 | A dimension with `nominal(…)` measures that value, to `within`. | yes |
 
 "Drawing" means that only a program with the solid can tell. **The tool here has none**: that a
 point lies on the part is not checked, in contrast to 0.2 with a profile. A tolerance
@@ -141,7 +155,7 @@ sheet.views, sheet.dimensions, sheet.notes, sheet.warnings
   asks PartUp for it. There a frame for a hole is named as in 0.2, or placed by the text.
 - A dimension has `name`, `kind` (`length`, `diameter`, `radius`, `angle`, `hole`), `value`, `printed`
   (without the tolerance), `points` (`[x, y, z]`), `about` (a point and a direction), `view`, `side`,
-  `ref`, `tolerance`, `text`, `line`, and for a hole `count` and `after`, what follows the diameter.
+  `ref`, `tolerance`, `text`, `line`, where it prints another size than the measured `value` also `nominal`, and for a hole `count` and `after`, what follows the diameter.
 - A view has `name`, `kind`, `from` and `up`, or for a detail `of`, `at` and `dia`, and what its
   brackets say. `partdim_views.camera(sheet, view)` tells what is right, up and towards the viewer in
   it; its `flat(point)` is where a point lies in the view.

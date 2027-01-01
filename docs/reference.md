@@ -434,6 +434,9 @@ view it stands; the rest of the arrangement is up to the program that draws.
 - `dim b: hole h in F` counts the holes like the one at the frame `h` and says depth, sinks and thread. It
   reads them from the shape of the part. Of a `.part` that does not turn about z it counts the round
   holes along the same direction, as wide and as long.
+- `dim w: P to Q left nominal(w, within: 1) in F` prints the value `w`, for a standard that rounds: 210 where
+  the part measures 209.1. If the two are further apart than `within`, the dimension is refused. For lengths,
+  diameters and radii.
 
 A length the view shows foreshortened is refused:
 

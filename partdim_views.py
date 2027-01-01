@@ -38,7 +38,9 @@ PLANES = {"xy": ("x", "y", (0.0, 0.0, 1.0)),
 MAX_VIEWS = 12
 
 STR = r'(?: ("[^"]*"))?'
-TAIL = rf"(?: ({'|'.join(SIDES)}|true))?{STR}( ref)?"
+# where "nominal(…)" stood: its brackets are taken out before
+NOMINAL = "\0"
+TAIL = rf"(?: ({'|'.join(SIDES)}|true))?( {NOMINAL})?{STR}( ref)?"
 MEASURES = {
     "hole": rf"hole ({NAME})",
     "angle": rf"angle ({NAME}) from ({NAME}) to ({NAME})",
@@ -72,6 +74,7 @@ class Sheet:
     tables: list = field(default_factory=list)
     flow: tuple | None = None
     tolerances: dict = field(default_factory=dict)  # of the part, by name
+    nominals: dict = field(default_factory=dict)  # theirs, to be printed
     form: dict = field(default_factory=dict)  # section and holes, or faces
     left_out: set = field(default_factory=set)  # dimensions not on this sheet
     warnings: list = field(default_factory=list)
@@ -308,14 +311,39 @@ def _view_stmt(d, rest, _view):
     d.views.append({"name": m[1], "kind": m[2], **a})
 
 
+def _nominal(d, rest: str) -> tuple:
+    """``(rest, nominal, within)``: ``nominal(w, within: 1)`` taken out of a
+    dimension, which prints that value and may measure so much beside it."""
+    parts = x.split(rest, " ")
+    at = [i for i, t in enumerate(parts)
+          if t.startswith("nominal(") and t.endswith(")")]
+    if len(at) != 1:
+        return rest, None, None
+    amount, *more = x.split(parts[at[0]][len("nominal("):-1], ",")
+    within = [m[1] for t in more if (m := re.fullmatch(
+        r" *within *: *(.+)", t))]
+    if not amount.strip() or len(more) != 1 or not within:
+        raise TextError(code="arguments", needed="a value, within:")
+    parts[at[0]] = NOMINAL
+    size, play = (x.number(x.compute(t.strip(), d.values), what)
+                  for t, what in ((amount, "nominal"), (within[0], "within")))
+    if size <= 0 or play <= 0:
+        raise TextError(rule="D23", code="nominal_size")
+    return " ".join(parts), size, play
+
+
 def _dimension(d, rest, view):
+    said = rest
+    rest, nominal, within = _nominal(d, rest)
     for kind, pattern in MEASURES.items():
         if m := re.fullmatch(rf"({NAME}(?:\.{NAME}|\.[0-9]+)*): {pattern}"
                              rf"{TAIL}", rest):
             break
     else:
-        raise TextError(code="syntax", text=f"dim {rest}")
-    name, *places, side, text, ref = m.groups()
+        raise TextError(code="syntax", text=f"dim {said}")
+    name, *places, side, _nominal_here, text, ref = m.groups()
+    if nominal is not None and kind in ("hole", "angle"):
+        raise TextError(code="nominal_kind", name=name)
     if any(e["name"].lower() == name.lower() for e in d.dimensions):
         raise TextError(rule="D06", code="exists", what="dimension", name=name)
     partdim._full(d.dimensions, partdim.MAX_DIMENSIONS, "dimensions")
@@ -338,6 +366,8 @@ def _dimension(d, rest, view):
         "name": name, "kind": kind, "points": [d.spot(o) for o in places],
         "about": about, "side": side, "ref": bool(ref), "view": view,
         "text": x.fill(text[1:-1], d.values) if text else ""})
+    if nominal is not None:
+        d.dimensions[-1] |= {"nominal": nominal, "within": within}
 
 
 def _hole(d, frame: str) -> tuple:
@@ -566,11 +596,15 @@ def _measure(d: Sheet, m: dict) -> None:
     own = partdim._spelled(name, d.values)
     if own is not None and isinstance(d.values[own], (int, float)) \
             and not isinstance(d.values[own], bool) \
-            and abs(d.values[own] - value) > 0.01:
+            and abs(d.values[own] - m.get("nominal", value)) > 0.01:
+        if "nominal" in m:
+            raise TextError(rule="D01", code="nominal_value", name=name,
+                            nominal=m["nominal"], value=d.values[own])
         raise TextError(rule="D01", code="differs", name=name,
                         measured=value, value=d.values[own])
     m["value"] = value
     m["tolerance"] = d.tolerances.get(name.lower())
+    _near_nominal(d, m)
     shown = partdim._number(m) + ("°" if kind == "angle" else "")
     if kind in ("diameter", "hole"):
         shown = "⌀" + shown
@@ -579,6 +613,30 @@ def _measure(d: Sheet, m: dict) -> None:
     out = (m["text"] or "<>").replace("<>", shown) + m.get("after", "")
     out = out.replace("%%c", "⌀").replace("%%d", "°").replace("%%p", "±")
     m["printed"] = f"({out})" if m["ref"] else out
+
+
+def _near_nominal(d: Sheet, m: dict) -> None:
+    """The size a dimension prints in place of the measured one, stated by
+    the text or by the part's tolerance: is the measured one near enough?"""
+    name, value, t = m["name"], m["value"], m["tolerance"]
+    of_part = d.nominals.get(name.lower())
+    if "nominal" in m:
+        size, within = m["nominal"], m.pop("within")
+        if abs(value - size) > within + 1e-9:
+            raise TextError(rule="D30", code="nominal_off", name=name,
+                            measured=value, nominal=size, within=within)
+        if of_part is not None and abs(of_part - size) > 1e-9:
+            raise PartError(rule="D20", code="nominal_two", name=name,
+                            nominal=size, tolerance=of_part)
+    elif of_part is not None:
+        m["nominal"] = of_part
+    if "nominal" not in m or not t:
+        return
+    # a fit is finer than any rounding
+    plus, minus = (0, 0) if "fit" in t else (t["plus"], t["minus"])
+    if not -minus - 0.005 <= value - m["nominal"] <= plus + 0.005:
+        raise PartError(rule="D20", code="tolerance_outside", name=name,
+                        measured=value, nominal=m["nominal"])
 
 
 def _whole(m: dict, shown: float, length: float) -> None:
@@ -621,7 +679,8 @@ def read(text: str, values: dict, frames: dict | None = None,
     ``frames``      name -> ``{"origin": [x, y, z], "axis": [x, y, z]}``,
                     perhaps with ``"x"``, where its x points
     ``points``      name -> ``[x, y, z]``, or ``[r, z]`` of the half section
-    ``tolerances``  name -> ``{"fit": "H7"}`` or ``{"plus": 0, "minus": 0.1}``
+    ``tolerances``  name -> ``{"fit": "H7"}`` or ``{"plus": 0, "minus": 0.1}``,
+                    these perhaps with ``"nominal"``, the size to print
     ``form``        what ``hole`` reads: ``profile``, ``holes``, ``threads``
                     and ``unread`` of 0.2, or only ``cylinders``, the round
                     faces as ``partup inspect`` lists them
@@ -640,6 +699,11 @@ def read(text: str, values: dict, frames: dict | None = None,
             "fit", "plus", "minus")} if isinstance(t, dict) else t
         d.tolerances[name.lower()] = partdim._tolerance(
             partdim.Drawing(), name, given)["given"]
+        if isinstance(t, dict) and "nominal" in t:
+            if "fit" in t:
+                raise PartError(rule="D24", code="tolerance_place", name=name)
+            d.nominals[name.lower()] = partdim._own(
+                name, lambda t=t: x.number(t["nominal"], "nominal"))
 
     def run_one(nr, word, rest):
         try:
