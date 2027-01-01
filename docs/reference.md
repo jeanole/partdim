@@ -11,7 +11,8 @@ All but the last chapter is about version 0.2. Every example below is a file in 
 - [Tolerances](#tolerances)
 - [Sheets, conditions, repeats](#sheets-conditions-repeats)
 - [What is checked](#what-is-checked)
-- [Views of your own: version 0.3](#views-of-your-own-version-03)
+- [Views of your own: version 0.3](#views-of-your-own-version-03) · [A section that bends](#a-section-that-bends) ·
+  [A standard that rounds](#a-standard-that-rounds)
 
 ## The file and its part
 
@@ -420,11 +421,6 @@ front looks at the part from -y, z up. `front from left up y` states another fro
 told from that one. `mark: E` draws the line of the section on the view E. `beside:` and `under:` say next to which
 view it stands; the rest of the arrangement is up to the program that draws.
 
-**A section that bends.** Two taps 60° apart do not lie in one plane. `section(from: [c, s, 0], through: tap_1,
-about: z, to: tap_2, mark: F)` cuts from the axis through the one and from the axis through the other, and turns the
-second half into the picture, opposite the first. Both are then measured at their true size. Every point used there has
-to lie on one of the halves. The file is [`taps.dim`](../examples/views/taps.dim).
-
 **Places.** `[x, y, z]` is a point of the part, `[r, z]` one of its half section, the plane yz.
 `[u, v] on xz(3)` lies on a plane moved along its normal. A frame,
 `frame h = place(origin: [20, 0, 0], z: x)`, has directions as well: a hole and the axis of a diameter need one.
@@ -439,9 +435,8 @@ to lie on one of the halves. The file is [`taps.dim`](../examples/views/taps.dim
 - `dim b: hole h in F` counts the holes like the one at the frame `h` and says depth, sinks and thread. It
   reads them from the shape of the part. Of a `.part` that does not turn about z it counts the round
   holes along the same direction, as wide and as long.
-- `dim w: P to Q left nominal(w, within: 1) in F` prints the value `w`, for a standard that rounds: 210 where
-  the part measures 209.1. If the two are further apart than `within`, the dimension is refused. For lengths,
-  diameters and radii.
+- `nominal(w, within: 1)` after the side of a length, a diameter or a radius prints the value `w` and checks that the
+  part comes near it: [a standard that rounds](#a-standard-that-rounds).
 
 A length the view shows foreshortened is refused:
 
@@ -455,3 +450,90 @@ line 9: "t": the view F shows 80.00 of 94.34 mm, foreshortened [D28]
 **Not checked:** whether a point lies on the part. Only a program with the solid can tell. A dimension
 named after a value still has to measure it. Nor are there sizes by value, `chamfer`, `extra auto` and the list of
 open sizes; these are only in 0.2.
+
+### A section that bends
+
+Two taps 60° apart do not lie in one plane, so no plain section shows both. This one runs through the first as far as the
+axis, bends there and leaves through the second. Its second half is turned into the picture:
+
+![A ring from its end with the bent section line, and the section with one tap above and one below](img/taps.svg)
+
+A small script made this picture to explain the view; it shows fewer dimensions than the file,
+[`taps.dim`](../examples/views/taps.dim):
+
+```partdim
+partdim 0.3
+// A ring with two radial taps, w apart. One section shows both: it bends at
+// the axis, and its second half is turned into the picture.
+
+let s = sin(w/2)
+let c = cos(w/2)
+
+point O = [0, 0, 0]
+point P1 = [-da/2 * s, da/2 * c, 0]            // in the half of tap_1
+point Q1 = [-da/2 * s, da/2 * c, l]
+point I1 = [-d/2 * s, d/2 * c, l]
+point W1 = [-d/2 * s, d/2 * c, l1 + dt/2]      // on the wall of tap_1
+point P2 = [da/2 * s, da/2 * c, 0]             // in the half of tap_2
+point W2 = [d/2 * s, d/2 * c, l2 + dt/2]
+
+view F = look(from: z)
+view A = section(from: [-c, -s, 0], up: tap_1, through: tap_1, about: z, to: tap_2,
+                 mark: F, beside: F)
+
+dim w: angle O from tap_1 to tap_2 in F
+dim l1: P1 to tap_1 above in A
+dim l2: P2 to tap_2 below in A
+dim l: P1 to Q1 above in A
+dim dt: dia W1 about tap_1 in A
+dim dt_2: dia W2 about tap_2 in A
+dim da: dia Q1 right in A
+dim d: dia I1 left in A
+```
+
+`partdim examples/views/taps.dim` prints:
+
+```text
+view: F  look from [0, 0, 1]
+view: A  section from [-0.866, -0.5, 0], through [-50, 86.6025, 15] and [50, 86.6025, 45]
+w             angle              60  60.0°  in F
+l1            length             15  15.0  in A
+l2            length             45  45.0  in A
+l             length             60  60.0  in A
+dt            diameter            8  ⌀8.0  in A
+dt_2          diameter            8  ⌀8.0  in A
+da            diameter          200  ⌀200.0  in A
+d             diameter          100  ⌀100.0  in A
+```
+
+- `about` is the axis it bends at: `x`, `y` or `z`, or that of a frame. `through` and `to` name a place in each half.
+  If the taps move, the section follows.
+- `from` is square to the axis and to `through`, as in any section, and `mark` needs a view along the axis.
+- Every place used in this view, or in a detail of it, lies on one of the halves. It is measured where it stands after the
+  turn, so depth, diameter and place along the axis are true.
+- From one half into the other only a length along the axis is measured. The angle between the taps belongs into the
+  view along the axis, here F.
+
+### A standard that rounds
+
+A table may give 210 where the part, built from its radius and diameter, measures 209.15
+([`elbow.dim`](../examples/views/elbow.dim)):
+
+```partdim
+partdim 0.3
+view F = look(from: front)
+point A = [R + da/2, 0, 0]
+point T = [R, 0, R + da/2]
+dim w: A to T right nominal(w, within: 1) in F
+```
+
+It prints `210.0`, and as data `value` stays 209.15 with 210 in `nominal`. With another radius and the old table value it is
+refused, where a typed number would stay and be wrong:
+
+```text
+line 5: the dimension "w" measures 247.15, more than 1 off its nominal 210 [D30]
+```
+
+`within` has to be said. For a plain `210` a text follows: `nominal(w, within: 1) "{w:g}"`. If the part has a tolerance of this
+name, the measured size has to lie inside it around the nominal. A tolerance of the part may bring a nominal
+itself: `{"plus": 1, "minus": 1, "nominal": 210}`.

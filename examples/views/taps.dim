@@ -14,7 +14,8 @@ point P2 = [da/2 * s, da/2 * c, 0]             // in the half of tap_2
 point W2 = [d/2 * s, d/2 * c, l2 + dt/2]
 
 view F = look(from: z)
-view A = section(from: [c, s, 0], up: tap_1, through: tap_1, about: z, to: tap_2, mark: F, beside: F)
+view A = section(from: [-c, -s, 0], up: tap_1, through: tap_1, about: z, to: tap_2,
+                 mark: F, beside: F)
 
 dim w: angle O from tap_1 to tap_2 in F
 dim l1: P1 to tap_1 above in A
