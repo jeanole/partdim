@@ -1,0 +1,5 @@
+partdim 0.3
+view F = look(from: front)
+point A = [R + da/2, 0, 0]
+point T = [R, 0, R + da/2]
+dim w: A to T right nominal(w, within: 1) in F

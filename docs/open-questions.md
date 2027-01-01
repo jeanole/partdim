@@ -12,7 +12,7 @@ disagree with.
 
 ## 2. May a text hide the number?
 
-- *Today:* yes, and nothing compares the two.
+- *Today:* yes, and nothing compares the two. In 0.3 `nominal(w, within: 1)` prints another number and does compare.
 - *Proposed:* a text without `<>` only for a thread (D11).
 
 ## 3. Should a closed chain be an error?
@@ -58,3 +58,11 @@ disagree with.
   stands. Many points have to be written down.
 - *The gap:* sizes by value (`dim l`), the list of open sizes and `extra auto` are only in 0.2.
 - *Alternative:* faces and edges of the part by the names Partdown gives them.
+
+## 9. Single holes turned into a section
+
+- *Today:* a section of 0.3 may bend once, at an axis. Each half shows what lies in it.
+- *The gap:* a ring with two kinds of taps, or a vent that lies in neither half.
+- *Proposed:* `fold: [tap_3, vent]` turns single holes into the picture. Right only where the body around the hole is the
+  same all the way round, and where two of them do not partly cover each other; mostly only a program with the
+  solid can tell.

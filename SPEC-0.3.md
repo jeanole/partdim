@@ -7,7 +7,8 @@ those of 0.2. A file that begins with `partdim 0.2` stays one and is read as bef
 `extra auto`, `chamfer` and the list of open sizes are only in 0.2 so far.
 
 This is a draft: a later release may change it. Complete files are
-[`bracket.dim`](examples/views/bracket.dim) and [`bush.dim`](examples/views/bush.dim).
+[`bracket.dim`](examples/views/bracket.dim), [`bush.dim`](examples/views/bush.dim) and, with a bent section,
+[`taps.dim`](examples/views/taps.dim).
 
 The views are projected from the part's solid by the program that draws. A text never draws a
 contour; it names places on one.

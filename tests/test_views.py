@@ -317,7 +317,7 @@ def test_a_text_is_limited():
 
 
 @pytest.mark.parametrize("name, holes", [("bracket", True), ("bush", False),
-                                         ("taps", False)])
+                                         ("taps", False), ("elbow", False)])
 def test_the_examples(name, holes, capsys):
     if holes and not partdim_partup.program():
         pytest.skip("PartUp is not installed")
@@ -376,7 +376,19 @@ def test_the_message_in_the_reference():
     assert str(e.value) == message.split("\n")[0]
 
 
-def test_the_list_in_the_reference_is_what_is_printed(capsys):
-    assert partdim_cli.main([str(VIEWS / "bush.dim")]) == 0
+@pytest.mark.parametrize("name", ["bush", "taps"])
+def test_the_list_in_the_reference_is_what_is_printed(name, capsys):
+    assert partdim_cli.main([str(VIEWS / f"{name}.dim")]) == 0
     page = (DOCS / "reference.md").read_text("utf-8")
     assert capsys.readouterr().out in page
+
+
+def test_the_rounded_size_in_the_reference():
+    part = (DOCS / "reference.md").read_text("utf-8").split(
+        "### A standard that rounds")[1]
+    text = part.split("```partdim\n")[1].split("```")[0]
+    m = views.read(text, {"R": 152, "da": 114.3, "w": 210}).dimensions[0]
+    assert (round(m["value"], 6), m["printed"]) == (209.15, "210.0")
+    with pytest.raises(PartError) as e:
+        views.read(text, {"R": 190, "da": 114.3, "w": 210})
+    assert str(e.value) == part.split("```text\n")[1].split("\n")[0]

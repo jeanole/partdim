@@ -147,6 +147,11 @@ Whether an end lies on the part, only a program with the solid can tell. Section
 symbols and engraved text are in [`bush.dim`](examples/views/bush.dim); the language is described in
 [SPEC-0.3.md](SPEC-0.3.md). Files of version 0.2 are read as before.
 
+A section may also bend at the axis, to show two taps in one view that do not lie in one plane
+([`taps.dim`](examples/views/taps.dim), [how it is written](docs/reference.md#a-section-that-bends)):
+
+![A ring from its end with the bent section line, and the section with one tap above and one below](docs/img/taps.svg)
+
 ## Why
 
 - **Text CAD stops before the drawing.** Languages such as Partdown describe a solid in text
@@ -238,6 +243,9 @@ drawing.warnings     # what is not wrong, but worth a look
 | something on one sheet only | `… on workshop` · `… on customer` | [Sheets](docs/reference.md#sheets-conditions-repeats) |
 | something for some sizes only | `… when b >= 4` | [Conditions](docs/reference.md#sheets-conditions-repeats) |
 | a fit or a tolerance | in the part; the dimension prints it | [Tolerances](docs/reference.md#tolerances) |
+| views of your own (0.3) | `view F = look(from: front)` · `view A = section(…)` | [Views](docs/reference.md#views-of-your-own-version-03) |
+| a section through two planes (0.3) | `section(…, about: z, to: tap_2)` | [Bent](docs/reference.md#a-section-that-bends) |
+| the rounded size of a standard (0.3) | `dim w: A to B left nominal(w, within: 1)` | [Rounded](docs/reference.md#a-standard-that-rounds) |
 
 ## Where it stands
 
@@ -257,6 +265,12 @@ Version 0.3.0, early: the language may still change. Version 0.3 of the language
 - **Not covered in 0.2:** parts that are not turned (of one that is turned but for a flat or a handle,
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**Since 0.3.0, not released yet:** in files of version 0.3 a section may bend at an axis (`about`, `to`), and
+`nominal(…)` prints the rounded size of a standard and checks it. A `nominal` in the tolerance data of a part, which
+0.3.0 passed over there, is now printed and checked as in 0.2: such a drawing may print another number, or be refused
+where the part lies outside its tolerance. A program that draws should refuse a section with `about` until it can cut
+one; it would draw a plain section instead.
 
 **New in 0.3.0:** views, sections, details and a front view stated by the text, for any part, in files that
 begin with `partdim 0.3`; engraved text, a range of roughness, radii and frames as in Partdown. In Python that
