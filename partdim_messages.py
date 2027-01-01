@@ -108,7 +108,28 @@ MESSAGES = {
     "bend_same": "the section {name}: through and to lie in the same half",
     "mark_bend": "the line of the section {name} cannot stand in the view "
                  "{view}: that of a bent one needs a view along its axis, and "
-                 "on a bent one stands only a line square to its axis",
+                 "on a bent or folded one stands only a line square to its "
+                 "axis",
+    "off_fold": "the place {place} lies neither in the plane of the section "
+                "{view} nor in that of a hole turned into it",
+    "across_fold": '"{name}" joins places that the section {view} turns by '
+                   "different angles: only a length along its axis is true "
+                   "there",
+    "fold_bent": "the section {name}: fold and to do not go together",
+    "fold_plane": "the section {name}: the axis its holes are turned about "
+                  "has to lie in its plane",
+    "fold_on_axis": "the section {name}: the hole {hole} starts on the axis it "
+                    "would be turned about, so it lies on no side of it",
+    "fold_skew": "the section {name}: the axis of the hole {hole} does not "
+                 "lie in one plane with the axis it would be turned about",
+    "fold_between": "the section {name}: the hole {hole} is as near to one "
+                    "half as to the other: say which, {sides}",
+    "fold_side": "the section {name}: the hole {hole} cannot be turned "
+                 "{side}, its halves are {sides}",
+    "fold_across": "the section {name}: the hole {hole} lies in its plane "
+                   "already, on the other side",
+    "fold_apart": "the section {name}: the holes {other} and {hole} lie in "
+                  "one half plane and cannot be turned to different sides",
     "mark_aslant": "the section {name} does not stand square to the view "
                    "{view}",
     # what a statement names or says

@@ -245,6 +245,7 @@ drawing.warnings     # what is not wrong, but worth a look
 | a fit or a tolerance | in the part; the dimension prints it | [Tolerances](docs/reference.md#tolerances) |
 | views of your own (0.3) | `view F = look(from: front)` · `view A = section(…)` | [Views](docs/reference.md#views-of-your-own-version-03) |
 | a section through two planes (0.3) | `section(…, about: z, to: tap_2)` | [Bent](docs/reference.md#a-section-that-bends) |
+| single holes turned into a section (0.3) | `section(…, about: z, fold: [tap_1, vent left])` | [Folded](docs/reference.md#holes-turned-into-a-section) |
 | the rounded size of a standard (0.3) | `dim w: A to B left nominal(w, within: 1)` | [Rounded](docs/reference.md#a-standard-that-rounds) |
 
 ## Where it stands
@@ -252,8 +253,8 @@ drawing.warnings     # what is not wrong, but worth a look
 Version 0.3.1, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 86 cases; `run.py` meets
-  83 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 88 cases; `run.py` meets
+  85 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from

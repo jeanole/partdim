@@ -286,6 +286,126 @@ def test_the_lines_of_bent_sections():
     assert opposite.views[0]["bend"] == pytest.approx(0)
 
 
+FOLDED = """view F = look(from: z)
+point O = [0, 0, 0]
+point P = [0, 50, 9]
+point R = [0, -50, 0]
+point X = [30, 0, 4]
+point Q0 = [50 * sin(60), 50 * cos(60), 0]
+point Q = [50 * sin(60), 50 * cos(60), 9]
+point Q2 = [20 * sin(60), 20 * cos(60), 9]
+point S = [50 * sin(150), 50 * cos(150), 20]
+frame a = place(origin: Q, z: [sin(60), cos(60), 0])
+frame b = place(origin: S, z: [sin(150), cos(150), 1])
+frame c = place(origin: X, z: x)
+frame low = place(origin: Q0, z: [sin(60), cos(60), 0])
+frame bolt = place(origin: Q2, z: z)
+frame skew = place(origin: Q, z: x)
+frame mid = place(origin: O, z: x)
+frame there = place(origin: P, z: y)
+view A = section(from: x, through: O, about: z, fold: [a, b, c left], mark: F)
+view Z = detail(of: A, at: Q, d: 8)
+"""
+B = "view B = section(from: x, through: O, about: z, fold: [%s])"
+
+
+def test_holes_are_turned_into_a_section():
+    d = read(FOLDED + "axis Q2 to Q in A")
+    a, z = d.views[1:]
+    assert "about" not in a and "bend" not in a      # it is not a bent one
+    assert a["fold"]["about"] == ((0, 0, 0), (0, 0, 1))
+    assert [(h["hole"], h["side"]) for h in a["fold"]["holes"]] == [
+        ("a", "right"), ("b", "left"), ("c", "left")]
+    assert [h["angle"] for h in a["fold"]["holes"]] == pytest.approx(
+        [60, -30, -90])
+    for v in (a, z):
+        cam = views.camera(d, v)
+        assert cam.flat(d.points["P"]) == pytest.approx((50, 9))
+        assert cam.flat(d.points["R"]) == pytest.approx((-50, 0))
+        assert cam.flat(d.points["Q"]) == pytest.approx((50, 9))
+        assert cam.flat(d.points["S"]) == pytest.approx((-50, 20))
+        assert cam.flat(d.points["X"]) == pytest.approx((-30, 4))
+        assert [cam.fold.half(d.points[n]) for n in "OPRQSX"] == [
+            0, 1, 1, 2, 3, 4]
+        assert cam.fold.half((10, 1, 0)) is None
+
+
+def test_what_is_measured_beside_a_folded_hole():
+    d = read(FOLDED + "dim a: Q0 to Q right in A\ndim b: Q2 to Q in Z\n"
+             "dim c: Q to S right in A\ndim d: P to R above in A\n"
+             "dim e: dia Q in A\n"
+             "point W = [50 * sin(60), 50 * cos(60), 12]\n"
+             "dim f: dia W about a in A")
+    assert [round(m["value"], 6) for m in d.dimensions] == pytest.approx(
+        [9, 30, 11, 100, 100, 6], abs=1e-5)
+
+
+@pytest.mark.parametrize("about", "xyz")
+@pytest.mark.parametrize("angle", [20, 110, 200, 290])
+def test_a_hole_is_turned_about_any_axis_to_the_nearer_side(about, angle):
+    u, v = {"x": "yz", "y": "zx", "z": "xy"}[about]
+
+    def at(r, h=0.0):
+        p = {about: h, u: r * math.cos(math.radians(angle)),
+             v: r * math.sin(math.radians(angle))}
+        return [p[n] for n in "xyz"]
+    face = {"axis": at(1), "center_mm": at(0, 7), "radius_mm": 3,
+            "axial_span_mm": [20, 40], "sense": "concave"}
+    d = views.read(
+        f"partdim 0.3\npoint O = [0, 0, 0]\nview A = section(from: {v}, "
+        f"up: {about}, through: O, about: {about}, fold: [t])\n"
+        "dim d: hole t in A", {}, {"t": {"origin": at(40, 7), "axis": at(1)}},
+        form={"cylinders": [face]})
+    cam = views.camera(d, d.views[0])
+    flat = cam.flat(at(40, 7))
+    side = d.views[0]["fold"]["holes"][0]["side"]
+    assert flat == pytest.approx((40 if side == "right" else -40, 7))
+    # the nearer one: it was on this side before the turn
+    assert flat[0] * sum(p * q for p, q in zip(at(40), cam.right)) > 0
+    wall = cam.flat(d.dimensions[0]["points"][0])
+    assert wall[0] == pytest.approx(flat[0]) and abs(
+        wall[1] - 7) == pytest.approx(3)
+
+
+def test_the_sides_follow_the_axis_in_the_picture():
+    d = read(FOLDED + "view B = section(from: x, up: y, through: O, about: z, "
+             "fold: [a below, bolt below, b])")
+    assert [h["side"] for h in d.views[-1]["fold"]["holes"]] == [
+        "below", "below", "below"]
+    # what lies in the plane already stays there
+    d = read(FOLDED + B % "there, a")
+    assert [h["angle"] for h in d.views[-1]["fold"]["holes"]] == (
+        pytest.approx([0, 60]))
+
+
+@pytest.mark.parametrize("line, rule, code", [
+    ("dim t: Q to P in A", "D28", "across_fold"),
+    ("dim t: Q to S above in A", "D28", "across_fold"),
+    ("dim t: angle O from P to Q in A", "D28", "across_fold"),
+    ("dim t: O to [X] in A".replace("[X]", "Y"), "D31", "off_fold"),
+    ('note "x" at Y in A', "D31", "off_fold"),
+    ("view Y1 = detail(of: A, at: Y, d: 4)", "D31", "off_fold"),
+    (B % "c", "D32", "fold_between"), (B % "a above", "D32", "fold_side"),
+    (B % "skew", "D32", "fold_skew"), (B % "mid", "D32", "fold_on_axis"),
+    (B % "there left", "D32", "fold_across"),
+    (B % "a, low left", "D32", "fold_apart"),
+    (B % "a, a", "D03", "argument"), (B % "a down", "D03", "argument"),
+    (B % "nix", "D02", "frame"),
+    ("view B = section(from: x, through: P, about: z, to: Q, fold: [a])",
+     "D32", "fold_bent"),
+    ("view B = section(from: x, through: O, fold: [a])", "D03", "arguments"),
+    ("view B = section(from: x, about: z, fold: [a])", "D03", "arguments"),
+    ("view B = section(from: x, through: X, about: z, fold: [a])", "D32",
+     "fold_plane"),
+    ("view B = section(from: z, through: O, about: z, fold: [a])", "D32",
+     "fold_plane"),
+    ("view B = section(from: y, through: O, mark: A)", "D28", "mark_bend")])
+def test_what_a_folded_section_refuses(line, rule, code):
+    with pytest.raises(PartError) as e:
+        read(FOLDED + "point Y = [10, 1, 0]\n" + line)
+    assert (e.value.rule, e.value.code) == (rule, code)
+
+
 def test_a_dimension_of_the_other_sheet_shows_its_tolerance_there():
     text = "partdim 0.3\n" + HEAD + "dim l: A to B in F on customer"
     fit = {"l": {"plus": 0.1, "minus": 0}}
@@ -317,7 +437,8 @@ def test_a_text_is_limited():
 
 
 @pytest.mark.parametrize("name, holes", [("bracket", True), ("bush", False),
-                                         ("taps", False), ("elbow", False)])
+                                         ("taps", False), ("elbow", False),
+                                         ("folded", False)])
 def test_the_examples(name, holes, capsys):
     if holes and not partdim_partup.program():
         pytest.skip("PartUp is not installed")
@@ -376,7 +497,7 @@ def test_the_message_in_the_reference():
     assert str(e.value) == message.split("\n")[0]
 
 
-@pytest.mark.parametrize("name", ["bush", "taps"])
+@pytest.mark.parametrize("name", ["bush", "taps", "folded"])
 def test_the_list_in_the_reference_is_what_is_printed(name, capsys):
     assert partdim_cli.main([str(VIEWS / f"{name}.dim")]) == 0
     page = (DOCS / "reference.md").read_text("utf-8")

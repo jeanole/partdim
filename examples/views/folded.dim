@@ -1,0 +1,28 @@
+partdim 0.3
+// A ring with two kinds of taps and a vent, each at its own angle. One flat
+// section shows them all: single holes are turned into its plane.
+
+point O = [0, 0, 0]
+point P1 = [da/2 * cos(w1), da/2 * sin(w1), 0]      // beside tap_1
+point W1 = [d/2 * cos(w1), d/2 * sin(w1), l1 + dt/2]
+point P2 = [da/2 * cos(w2), da/2 * sin(w2), 0]      // beside tap_2
+point B2 = [da/2 * cos(w2), da/2 * sin(w2), l2 - 10]
+point P3 = [da/2 * cos(w3), da/2 * sin(w3), 0]      // beside the vent
+point Q = [0, da/2, l]
+point M2 = [(da/2 - 10) * cos(w2), (da/2 - 10) * sin(w2), l2 - 10]  // on the axis of tap_2
+point R = [0, -da/2, 0]
+point S = [0, -da/2, l]
+
+view F = look(from: z)
+view A = section(from: x, through: O, about: z, fold: [tap_1, tap_2, vent left],
+                 mark: F, beside: F)
+
+dim l: R to S left in A
+dim l1: P1 to tap_1 right in A
+dim l2: P2 to tap_2 left in A
+dim l3: P3 to vent left in A
+dim step: tap_1 to tap_2 right in A
+dim dt: dia W1 about tap_1 in A
+dim slant: angle tap_2 from B2 to M2 in A
+dim da: dia Q above in A
+dim w12: angle O from tap_1 to tap_2 in F

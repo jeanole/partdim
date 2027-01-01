@@ -51,6 +51,20 @@ view Z = detail(of: A, at: K, d: 8, scale: 10)
   two halves, and is measured and shown where it stands after the turn. From one
   half into the other only a length along the axis is true; any other measure is
   refused.
+- **`section(…, through: P, about: AXIS, fold: [A, B right])`** is a flat section with
+  single holes turned into it. `A` and `B` are the frames of the holes; each is turned
+  about the axis into the plane, to the side it stands nearer to or to the one named:
+  `left` or `right` where the axis stands upright in the view, `above` or `below` where it
+  lies. One equally near to both needs its side. The axis of a hole lies in one plane
+  with that axis, and its frame does not start on it. A place beside such a hole, in
+  the half plane from the axis through it, is measured and shown where it stands after the turn;
+  every other place named in the view lies in the cutting plane. Between places turned
+  by different angles only a length along the axis is true. `fold` and `to` do not go
+  together. `mark:` draws the straight line of the flat cut.
+- **Drawing folded holes** is right only where, next to the hole, the cut at the hole's own
+  angle matches the cut in the plane. That the program with the solid checks, and that two
+  folded holes do not partly cover each other; two that match exactly are drawn once. At its
+  own place a folded hole is left out of the view.
 - **`detail`** enlarges the ink in a circle of diameter `d` round `at`. The
   scale is chosen from 2, 2.5, 5, 10, 20, 50, 100 unless given.
 - `title:`, `beside:`, `under:`, `hidden:` on any of them.
@@ -140,10 +154,12 @@ The rules of 0.2 hold ([SPEC.md, section 8](SPEC.md#8-rules)), and these:
 | D07 | A dimension measures something in its view. | yes |
 | D26 | An end lies on a drawn edge or an axis of its view. The centre of a radius, the corner of an angle and its reference leg are free. | drawing |
 | D27 | A section meets the part. | drawing |
-| D28 | A length without a side is not foreshortened in its view, a diameter's axis lies along the view or square to it, and a section line stands on a view the section is square to, a bent one on a view along its axis. In a bent section nothing but a length along its axis reaches from one half into the other. | yes |
+| D28 | A length without a side is not foreshortened in its view, a diameter's axis lies along the view or square to it, and a section line stands on a view the section is square to, a bent one on a view along its axis. In a bent section nothing but a length along its axis reaches from one half into the other, nor between places that `fold` turns by different angles. | yes |
 | D29 | A dimension does not state a tolerance itself. | yes |
 | D30 | A dimension with `nominal(…)` measures that value, to `within`. | yes |
-| D31 | The axis of a bent section lies in its plane, `through` and `to` lie beside it in two different halves, and every place named in the view lies on one of them. | yes |
+| D31 | The axis of a bent section lies in its plane, `through` and `to` lie beside it in two different halves, and every place named in the view lies on one of them. In a section with `fold` it lies in the cutting plane or in the half plane of a folded hole. | yes |
+| D32 | The axis folded holes are turned about lies in the cutting plane. The axis of each hole lies in one plane with it, its frame does not start on it, and its side is clear. Two in one half plane go to the same side. | yes |
+| D33 | Next to a folded hole the cut at its own angle matches the cut in the plane, and two folded holes do not partly cover each other. | drawing |
 
 "Drawing" means that only a program with the solid can tell. **The tool here has none**: that a
 point lies on the part is not checked, in contrast to 0.2 with a profile. A tolerance
@@ -176,6 +192,12 @@ sheet.views, sheet.dimensions, sheet.notes, sheet.warnings
   turn and refuses one off the cut (D31). `camera(…).bend.half(point)` is 1 or 2, 0 on the axis and `None` off the
   cut: ask it first for an `axis` without a view, which stands in every view it can. A program that does
   not know `about` would draw a plain section: it should refuse such a view.
+- A section with folded holes has `fold` and neither `about` nor `bend`: `{"about": (point, direction), "holes":
+  […]}`, each hole with `hole` (its name), `origin`, `axis`, `side`, `toward` (from the axis of the turn to
+  the hole, before it) and `angle`, by how many degrees it is turned about that direction, right-handed. Its camera's
+  `flat(point)` gives the place after the turn. `camera(…).fold.half(point)` is 0 on the axis, 1 in the
+  cutting plane, 2 and up beside the holes in their order (several in one half plane: the first) and `None` off all of
+  them. A program that does not know `fold` would leave the holes out: it should refuse such a view.
 - Messages have `code` and `params` as in [0.2](SPEC.md#61-for-a-host-application).
 
 ## Beside Partdown 3

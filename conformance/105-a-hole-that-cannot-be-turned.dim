@@ -1,0 +1,8 @@
+// expect: error D32
+// rule: the axis of a folded hole lies in one plane with the axis it is turned about
+// part: block.json
+partdim 0.3
+point O = [0, 0, 0]
+point Q = [30, 30, 12]
+frame t = place(origin: Q, z: x)
+view A = section(from: x, through: O, about: z, fold: [t])
