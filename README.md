@@ -250,7 +250,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.3.2, early: the language may still change. Version 0.3 of the language is a draft.
+Version 0.3.3, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 95 cases; `run.py` meets
@@ -266,6 +266,12 @@ Version 0.3.2, early: the language may still change. Version 0.3 of the language
 - **Not covered in 0.2:** parts that are not turned (of one that is turned but for a flat or a handle,
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.3.3:** in files of version 0.3 a place or a value of one part of an assembly has a name, `nozzle_1.end_b` and
+`{nozzle_1.da:g}`, and `extra auto`, `extra none` and `without nozzle_2.angle` say what a program that draws adds by itself.
+Such a program hands over the names it can add (`extras`) and adds what `sheet.extra` gives back; until it does, these
+lines are refused. A dimension named `nozzle_1.l` is now compared with the value `l` of that part: a drawing that was
+accepted may be refused. In all versions a placeholder may reach deeper, `{group.nozzle_1.da:g}`.
 
 **New in 0.3.2:** in files of version 0.3 single holes may be turned into a flat section (`fold`), for parts with holes at
 more angles than a bent section can show. A program that draws should refuse a section with `fold` until it can turn the
