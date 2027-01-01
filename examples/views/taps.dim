@@ -1,0 +1,26 @@
+partdim 0.3
+// A ring with two radial taps, w apart. One section shows both: it bends at
+// the axis, and its second half is turned into the picture.
+
+let s = sin(w/2)
+let c = cos(w/2)
+
+point O = [0, 0, 0]
+point P1 = [-da/2 * s, da/2 * c, 0]            // in the half of tap_1
+point Q1 = [-da/2 * s, da/2 * c, l]
+point I1 = [-d/2 * s, d/2 * c, l]
+point W1 = [-d/2 * s, d/2 * c, l1 + dt/2]      // on the wall of tap_1
+point P2 = [da/2 * s, da/2 * c, 0]             // in the half of tap_2
+point W2 = [d/2 * s, d/2 * c, l2 + dt/2]
+
+view F = look(from: z)
+view A = section(from: [c, s, 0], up: tap_1, through: tap_1, about: z, to: tap_2, mark: F, beside: F)
+
+dim w: angle O from tap_1 to tap_2 in F
+dim l1: P1 to tap_1 above in A
+dim l2: P2 to tap_2 below in A
+dim l: P1 to Q1 above in A
+dim dt: dia W1 about tap_1 in A
+dim dt_2: dia W2 about tap_2 in A
+dim da: dia Q1 right in A
+dim d: dia I1 left in A

@@ -1,5 +1,6 @@
 """Version 0.3: views, and what each of them shows (SPEC-0.3.md)."""
 import json
+import math
 import pathlib
 
 import pytest
@@ -177,6 +178,114 @@ def test_a_nominal_and_the_tolerance_of_the_part():
         assert e.value.code == code
 
 
+BENT = """view F = look(from: z)
+point P = [0, 50, 0]
+point P9 = [0, 50, 9]
+point Q = [50 * sin(60), 50 * cos(60), 0]
+point Q9 = [50 * sin(60), 50 * cos(60), 9]
+point Q2 = [20 * sin(60), 20 * cos(60), 9]
+point O = [0, 0, 0]
+point X = [30, 0, 4]
+frame t = place(origin: Q9, z: [sin(60), cos(60), 0])
+view A = section(from: x, up: y, through: P, about: z, to: Q)
+view Z = detail(of: A, at: Q9, d: 8)
+"""
+
+
+def test_a_bent_section_turns_its_second_half():
+    d = read(BENT + "axis O to Q in A\nnote \"x\" at Q9 in A")
+    a, z = d.views[1:]
+    assert a["bend"] == pytest.approx(-120)
+    for v in (a, z):
+        cam = views.camera(d, v)
+        assert cam.flat(d.points["P"]) == pytest.approx((0, 50))
+        assert cam.flat(d.points["Q9"]) == pytest.approx((-9, -50))
+        assert [cam.bend.half(d.points[n]) for n in "OPQX"] == [0, 1, 2, None]
+        with pytest.raises(PartError, match="D31"):
+            cam.flat(d.points["X"])
+
+
+def test_what_a_bent_section_measures():
+    d = read(BENT + "dim a: Q to Q9 below in A\ndim b: Q2 to Q9 in A\n"
+             "dim c: P to Q9 above in A\ndim e: Q2 to Q9 left in Z\n"
+             "dim f: dia Q about z0 in A\ndim g: radius Q2 about O in A\n"
+             "dim h: angle Q9 from Q to Q2 in A\n"
+             "point W = [50 * sin(60), 50 * cos(60), 12]\n"
+             "dim i: dia W about t in A".replace("about z0 ", ""))
+    assert [round(m["value"], 6) for m in d.dimensions] == pytest.approx(
+        [9, 30, 9, 30, 100, math.hypot(20, 9), 90, 6], abs=1e-5)
+
+
+@pytest.mark.parametrize("about, angle", [("z", 60), ("x", 200), ("y", 35)])
+def test_a_hole_in_a_turned_half(about, angle):
+    """Its wall is looked for in the cut, whatever axis that bends at."""
+    u, v = {"x": ("y", "z"), "y": ("z", "x"), "z": ("x", "y")}[about]
+
+    def along(r):
+        p = dict.fromkeys("xyz", 0.0)
+        p[u] = r * math.cos(math.radians(angle))
+        p[v] = r * math.sin(math.radians(angle))
+        return [p[n] for n in "xyz"]
+    for start in (40, 0):               # a frame may stand on the axis
+        face = {"axis": along(1), "center_mm": along(0), "radius_mm": 3,
+                "axial_span_mm": [20, 40], "sense": "concave"}
+        d = views.read(
+            f"partdim 0.3\nview A = section(from: {v}, through: P, "
+            f"up: {u}, about: {about}, to: Q)\ndim d: hole t in A", {},
+            {"t": {"origin": along(start), "axis": along(1)}},
+            form={"cylinders": [face]},
+            points={"P": [float(n == u) for n in "xyz"], "Q": along(30)})
+        m = d.dimensions[0]
+        flat = views.camera(d, d.views[0]).flat(m["points"][0])
+        assert m["printed"] == "⌀6.0"
+        assert flat == pytest.approx(
+            (flat[0], -start)) and abs(flat[0]) == pytest.approx(3)
+
+
+@pytest.mark.parametrize("line, rule, code", [
+    ("dim a: Q2 to P in A", "D28", "across_bend"),
+    ("dim a: Q2 to P left in A", "D28", "across_bend"),
+    ("dim a: Q2 to P true in A", "D28", "across_bend"),
+    ("dim a: radius Q about P in A", "D28", "across_bend"),
+    ("dim a: angle O from P to Q in A", "D28", "across_bend"),
+    ("dim a: O to X in A", "D31", "off_halves"),
+    ("dim a: O to X below in Z", "D31", "off_halves"),
+    ('note "x" at X in A', "D31", "off_halves"),
+    ("finish X ra 1 in A", "D31", "off_halves"),
+    ("line thin O to X in A", "D31", "off_halves"),
+    ("axis ring(center: X, d: 4) in A", "D31", "off_halves"),
+    ("flow O to X in A", "D31", "off_halves"),
+    ("view Y = detail(of: A, at: X, d: 4)", "D31", "off_halves"),
+    ("view B = section(from: x, through: P, about: z)", "D03", "arguments"),
+    ("view B = section(from: x, about: z, to: Q)", "D03", "arguments"),
+    ("view B = section(from: x, through: O, about: z, to: Q)", "D31",
+     "bend_on_axis"),
+    ("view B = section(from: x, through: P, about: z, to: O)", "D31",
+     "bend_on_axis"),
+    ("view B = section(from: y, through: P, about: z, to: Q)", "D31",
+     "bend_plane"),
+    ("view B = section(from: x, through: P, about: x, to: Q)", "D31",
+     "bend_plane"),
+    ("view B = section(from: x, through: P, about: z, to: P9)", "D31",
+     "bend_same"),
+    ("view S = look(from: y)\nview B = section(from: x, through: P, "
+     "about: z, to: Q, mark: S)", "D28", "mark_bend"),
+    ("view B = section(from: y, through: O, mark: A)", "D28", "mark_bend")])
+def test_what_a_bent_section_refuses(line, rule, code):
+    with pytest.raises(PartError) as e:
+        read(BENT + line)
+    assert (e.value.rule, e.value.code) == (rule, code)
+    assert e.value.line == 13 + line.count("\n")
+
+
+def test_the_lines_of_bent_sections():
+    read(BENT + "view B = section(from: x, through: P, about: z, to: Q, "
+         "mark: F)\nview C = section(from: z, through: P9, mark: A)")
+    opposite = read("point P = [0, 5, 0]\npoint Q = [0, -5, 0]\n"
+                    "view A = section(from: x, through: P, about: z, to: Q)")
+    assert opposite.views[0]["bend"] == pytest.approx(0)
+
+
 def test_a_dimension_of_the_other_sheet_shows_its_tolerance_there():
     text = "partdim 0.3\n" + HEAD + "dim l: A to B in F on customer"
     fit = {"l": {"plus": 0.1, "minus": 0}}
@@ -207,7 +316,8 @@ def test_a_text_is_limited():
         read("\n".join(f"view V{i} = look(from: top)" for i in range(13)))
 
 
-@pytest.mark.parametrize("name, holes", [("bracket", True), ("bush", False)])
+@pytest.mark.parametrize("name, holes", [("bracket", True), ("bush", False),
+                                         ("taps", False)])
 def test_the_examples(name, holes, capsys):
     if holes and not partdim_partup.program():
         pytest.skip("PartUp is not installed")

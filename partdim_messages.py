@@ -96,6 +96,19 @@ MESSAGES = {
     "axis_aslant": '"{name}": the view {view} looks at the axis at a slant',
     "foreshortened": '"{name}": the view {view} shows {shown:.2f} of '
                      "{length:.2f} mm, foreshortened",
+    "off_halves": "the place {place} lies on neither half of the section "
+                  "{view}",
+    "across_bend": '"{name}" reaches from one half of the section {view} into '
+                   "the other: only a length along its axis is true there",
+    "bend_on_axis": "the section {name}: {argument} lies on the axis it bends "
+                    "at",
+    "bend_plane": "the section {name}: the axis it bends at and through have "
+                  "to lie in one plane, square to the direction it is seen "
+                  "from",
+    "bend_same": "the section {name}: through and to lie in the same half",
+    "mark_bend": "the line of the section {name} cannot stand in the view "
+                 "{view}: that of a bent one needs a view along its axis, and "
+                 "on a bent one stands only a line square to its axis",
     "mark_aslant": "the section {name} does not stand square to the view "
                    "{view}",
     # what a statement names or says

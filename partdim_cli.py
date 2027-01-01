@@ -236,6 +236,8 @@ def _views(d: partdim_views.Sheet):
             what = f"of {v['of']} at {at(v['at'])} ⌀{v['dia']:.10g}"
         else:
             what = "from " + at(v["from"])
+            if "about" in v:
+                what += f", through {at(v['through'])} and {at(v['to'])}"
         yield f"view: {v['name']}  {v['kind']} {what}"
     for m in d.dimensions:
         printed = " ".join(filter(None, (m["printed"],
