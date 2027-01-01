@@ -56,7 +56,7 @@ disagree with.
 
 - *Today:* the draft [0.3](../SPEC-0.3.md) names places `[x, y, z]` and says in which view each dimension
   stands. Many points have to be written down.
-- *The gap:* sizes by value (`dim l`), the list of open sizes and `extra auto` are only in 0.2.
+- *The gap:* sizes by value (`dim l`), the list of open sizes and adding them (`extra auto`) are only in 0.2; in 0.3 `extra auto` asks the host.
 - *Alternative:* faces and edges of the part by the names Partdown gives them.
 
 ## 9. Single holes turned into a section

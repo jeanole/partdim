@@ -39,6 +39,10 @@ MAX_VIEWS = 12
 
 # a place: of the part, or of a part of an assembly, MEMBER.NAME
 PLACE = rf"{NAME}(?:\.{NAME})*"
+# what a dimension is called
+CALLED = rf"{NAME}(?:\.{NAME}|\.[0-9]+)*"
+# what a host may add by itself
+KINDS = ("dims", "overall", "balloons", "welds")
 STR = r'(?: ("[^"]*"))?'
 # where "nominal(…)" stood: its brackets are taken out before
 NOMINAL = "\0"
@@ -79,6 +83,9 @@ class Sheet:
     nominals: dict = field(default_factory=dict)  # theirs, to be printed
     form: dict = field(default_factory=dict)  # section and holes, or faces
     left_out: set = field(default_factory=set)  # dimensions not on this sheet
+    extra: dict = field(default_factory=dict)  # kind -> names to be added
+    offered: dict | None = None  # the same, all the host can add
+    without: set = field(default_factory=set)  # names left out of them
     warnings: list = field(default_factory=list)
     front: tuple | None = None  # (from, up) of the part's front view
 
@@ -378,7 +385,7 @@ def _dimension(d, rest, view):
     said = rest
     rest, nominal, within = _nominal(d, rest)
     for kind, pattern in MEASURES.items():
-        if m := re.fullmatch(rf"({NAME}(?:\.{NAME}|\.[0-9]+)*): {pattern}"
+        if m := re.fullmatch(rf"({CALLED}): {pattern}"
                              rf"{TAIL}", rest):
             break
     else:
@@ -567,13 +574,64 @@ def _let(d, rest, _view):
     d.values[m[1]] = x.compute(m[2], d.values)
 
 
+def _offered(d, word: str) -> dict:
+    """What the host can add. One that does not say so would pass over the
+    line without a word."""
+    if d.offered is None:
+        raise TextError(rule="D04", code="extra_host", word=word)
+    return d.offered
+
+
+def _extra(d, rest, _view):
+    """``extra auto|none [KIND]``: a later line counts."""
+    m = x.parse(rf"(auto|none)(?: ({'|'.join(KINDS)}))?", "extra", rest)
+    offered = _offered(d, "extra")
+    if m[2] and m[2] not in offered:
+        raise TextError(rule="D04", code="extra_kind", kind=m[2])
+    for kind in [m[2]] if m[2] else offered:
+        d.extra[kind] = list(offered[kind]) if m[1] == "auto" else []
+
+
+def _without(d, rest, _view):
+    name = x.parse(rf"({CALLED})", "without", rest)[1]
+    if not any(name in names for names in _offered(d, "without").values()):
+        raise TextError(rule="D02", code="extra_name", name=name)
+    d.without.add(name)
+
+
+def _extras(given) -> dict | None:
+    """What a host can add, checked: kind -> names."""
+    if given is None:
+        return None
+    if not isinstance(given, dict) or set(given) - set(KINDS):
+        raise partdim.wrong('"extras" is an object with ' + ", ".join(KINDS))
+    for kind, names in given.items():
+        if not isinstance(names, (list, tuple)) or not all(
+                isinstance(n, str) and re.fullmatch(CALLED, n)
+                for n in names):
+            raise partdim.wrong(f'"{kind}" in "extras" is a list of names')
+    return given
+
+
+def _left_to_add(d: Sheet) -> None:
+    """Takes out of ``extra`` what the text leaves out, and the dimensions it
+    writes itself."""
+    written = {m["name"].lower() for m in d.dimensions}
+    for kind, names in d.extra.items():
+        d.extra[kind] = [
+            n for n in names if n not in d.without
+            and not (kind in ("dims", "overall") and n.lower() in written)]
+
+
 STATEMENTS = {"front": _front, "let": _let, "frame": _frame,
               "point": _point, "view": _view_stmt,
               "dim": _dimension, "axis": _axis,
               "line": _line, "note": _note, "finish": _finish,
               "lettering": _lettering,
-              "table": _table, "row": _row_stmt, "flow": _flow}
-NO_VIEW = ("front", "let", "frame", "point", "view", "table", "row")
+              "table": _table, "row": _row_stmt, "flow": _flow,
+              "extra": _extra, "without": _without}
+NO_VIEW = ("front", "let", "frame", "point", "view", "table", "row",
+           "extra", "without")
 
 
 # ----------------------------------------------------- what a view measures
@@ -998,7 +1056,8 @@ def _frames(given) -> dict:
 @x.limited
 def read(text: str, values: dict, frames: dict | None = None,
          sheet: str = "workshop", tolerances: dict | None = None,
-         form: dict | None = None, points: dict | None = None) -> Sheet:
+         form: dict | None = None, points: dict | None = None,
+         extras: dict | None = None) -> Sheet:
     """The text with the numbers of one part, for one sheet.
 
     ``values``      name -> number, text, true/false, ``None``, row or rows
@@ -1011,6 +1070,9 @@ def read(text: str, values: dict, frames: dict | None = None,
     ``form``        what ``hole`` reads: ``profile``, ``holes``, ``threads``
                     and ``unread`` of 0.2, or only ``cylinders``, the round
                     faces as ``partup inspect`` lists them
+    ``extras``      what the host can add by itself, kind (:data:`KINDS`) ->
+                    names. ``extra`` of the result has those it is to add;
+                    without it ``extra`` and ``without`` are refused
     """
     if sheet not in SHEETS:
         raise TextError(code="sheet", name=sheet)
@@ -1021,6 +1083,8 @@ def read(text: str, values: dict, frames: dict | None = None,
     d.points = {n: _three(p, f'the point "{n}"')
                 for n, p in (points or {}).items()}
     d.form = form or {}
+    d.offered = _extras(extras)
+    d.extra = {kind: [] for kind in d.offered or ()}
     for name, t in (tolerances or {}).items():
         given = {k: v for k, v in t.items() if k in (
             "fit", "plus", "minus")} if isinstance(t, dict) else t
@@ -1079,7 +1143,9 @@ def read(text: str, values: dict, frames: dict | None = None,
                 check(d, m)
             except PartError as e:
                 raise e.at(m["line"])
-    there = {m["name"].lower() for m in d.dimensions} | d.left_out
+    _left_to_add(d)
+    there = {m["name"].lower() for m in d.dimensions} | d.left_out | {
+        n.lower() for k in ("dims", "overall") for n in d.extra.get(k, ())}
     d.warnings += [Message("unshown", name=n) for n in tolerances or {}
                    if n.lower() not in there]
     return d

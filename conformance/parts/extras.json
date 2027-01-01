@@ -1,0 +1,4 @@
+{"values": {"nozzle_1": {"l": 80}},
+ "points": {"A": [0, 0, 0], "B": [0, 80, 0]},
+ "extras": {"dims": ["nozzle_1.l", "nozzle_2.l", "nozzle_2.angle"],
+            "balloons": ["nozzle_1", "nozzle_2"]}}

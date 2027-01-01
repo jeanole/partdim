@@ -1,0 +1,7 @@
+// expect: error D02
+// rule: what is left out is something the program would add
+// part: extras.json
+partdim 0.3
+view F = look(from: z)
+extra auto
+without nozzle_2.angel

@@ -4,7 +4,7 @@
 a drawing has**, where their details and sections lie, and what is dimensioned
 in each, for any part, turned or not. Expressions, blocks (`when`, `each`) and placeholders are
 those of 0.2. A file that begins with `partdim 0.2` stays one and is read as before; `dim NAME`,
-`extra auto`, `chamfer` and the list of open sizes are only in 0.2 so far.
+`chamfer` and the list of open sizes are only in 0.2 so far; `extra auto` has [another meaning](#what-the-program-adds).
 
 This is a draft: a later release may change it. Complete files are
 [`bracket.dim`](examples/views/bracket.dim), [`bush.dim`](examples/views/bush.dim) and, with a bent section,
@@ -103,6 +103,29 @@ itself names with `point`, `frame`, `let` or `view` has no dot.
 - `hole MEMBER.NAME` is refused (D04): which equal holes belong to which part is not handed over. A `hole` at
   a frame of the text counts those of the whole assembly.
 
+## What the program adds
+
+A program that draws may annotate by itself. Here the text says what of it is wanted:
+
+```
+extra auto
+extra none welds on customer
+without nozzle_2.angle
+```
+
+- **`extra auto`** wants all the program can add, `extra none` nothing. With a kind, `dims`, `overall`, `balloons` or
+  `welds`, the line speaks of that alone. A later line counts. Without any, nothing is added.
+- **`without NAME`** leaves out one item, in every kind that has the name, wherever the line stands.
+- A dimension of the text takes the place of the one of the same name in `dims` and `overall`, on the sheets
+  where it stands.
+- `when`, `each` and `on workshop` or `on customer` hold as for any line.
+
+**The host decides what is added.** In 0.2 PartDim works it out from the shape; here it measures nothing of it. The
+host hands over, by kind, the names it can add (`extras`) and gets back those it is to add. A name it does not have is
+refused (D02), and so is a kind it does not have, or either statement where it hands over nothing (D04). Two duties
+stay with it: to leave out what measures the same as a dimension of the text under another name, and to print the part's
+tolerance at a dimension it adds.
+
 ## What stands in a view
 
 ```
@@ -194,14 +217,16 @@ other sheet, `--json` gives everything as data. In Python:
 ```python
 import partdim_views
 
-sheet = partdim_views.read(text, values, frames, "workshop", tolerances, form, points)
-sheet.views, sheet.dimensions, sheet.notes, sheet.warnings
+sheet = partdim_views.read(text, values, frames, "workshop", tolerances, form, points, extras)
+sheet.views, sheet.dimensions, sheet.notes, sheet.extra, sheet.warnings
 ```
 
 - `frames` are `{"origin", "axis"}`, perhaps with `"x"`; `points` are `[x, y, z]`, or `[r, z]` of the
   half section. Those of a part of an assembly have names with dots, `"nozzle_1.end_b"`; its values are an object, `{"nozzle_1": {"da": 60.3}}`. `form` is what `hole` reads: `profile`, `holes`, `threads`, `unread` as in 0.2, or
   `cylinders`, the round faces as `partup inspect --json` lists them. For a `.part` file the command
   asks PartUp for it. There a frame for a hole is named as in 0.2, or placed by the text.
+- `extras` is what the host can add, `{"dims": ["nozzle_1.l"], "balloons": ["nozzle_1"]}`, in a JSON file the key
+  `"extras"`. `sheet.extra` has the same kinds with the names to be added. The command lists them and adds nothing.
 - A dimension has `name`, `kind` (`length`, `diameter`, `radius`, `angle`, `hole`), `value`, `printed`
   (without the tolerance), `points` (`[x, y, z]`), `about` (a point and a direction), `view`, `side`,
   `ref`, `tolerance`, `text`, `line`, where it prints another size than the measured `value` also `nominal`, and for a hole `count` and `after`, what follows the diameter.

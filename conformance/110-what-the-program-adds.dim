@@ -1,0 +1,11 @@
+// expect: ok
+// shows: nozzle_1.l | length | 80 | 80.0
+// warnings: 0
+// rule: the text says what of a program's own annotation is wanted
+// part: extras.json
+partdim 0.3
+view F = look(from: z)
+extra auto
+extra none balloons on customer
+without nozzle_2.angle
+dim nozzle_1.l: A to B left in F
