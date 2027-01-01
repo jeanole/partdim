@@ -1,6 +1,6 @@
 # PartDim
 
-**What the drawing of a turned part shows, as text.** In a small file of its own you write
+**What the drawing of a parametric part shows, as text.** In a small file of its own you write
 the dimensions, notes and tables that belong on the drawing. PartDim measures them on the
 part and gives them out as a list, or as data for a program that draws. It does not draw
 itself. Change an input of the part and the same file fits the next size.
