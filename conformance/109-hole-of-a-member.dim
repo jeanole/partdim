@@ -1,0 +1,6 @@
+// expect: error D04
+// rule: the holes of one part of an assembly are not counted
+// part: nozzles.json
+partdim 0.3
+view F = look(from: [0, 0, -1], up: y)
+dim a: hole nozzle_1.end_b in F

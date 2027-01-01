@@ -438,7 +438,7 @@ def test_a_text_is_limited():
 
 @pytest.mark.parametrize("name, holes", [("bracket", True), ("bush", False),
                                          ("taps", False), ("elbow", False),
-                                         ("folded", False)])
+                                         ("folded", False), ("nozzles", False)])
 def test_the_examples(name, holes, capsys):
     if holes and not partdim_partup.program():
         pytest.skip("PartUp is not installed")
@@ -513,3 +513,90 @@ def test_the_rounded_size_in_the_reference():
     with pytest.raises(PartError) as e:
         views.read(text, {"R": 190, "da": 114.3, "w": 210})
     assert str(e.value) == part.split("```text\n")[1].split("\n")[0]
+
+
+NOZZLES = {n: {"origin": o, "axis": [0, 1, 0]} for n, o in {
+    "a.p": [0, 0, 0], "a.q": [0, 30, 0], "g.b.p": [40, 0, 0]}.items()}
+
+
+def of_assembly(lines, values=None, **more):
+    return views.read("partdim 0.3\nview F = look(from: [0, 0, 1], up: y)\n"
+                      + lines, values or {}, NOZZLES, **more)
+
+
+@pytest.mark.parametrize("line", [
+    "dim x: a.p to g.b.p below in F", "dim x: dia g.b.p about a.p in G",
+    "dim x: radius g.b.p about a.p in F",
+    "dim x: angle a.p from a.q to g.b.p in F", "axis a.p to g.b.p",
+    "axis a.q to g.b.p about a.p in F", "axis ring(center: a.p, d: 5) in G",
+    "line thin a.p to a.q in F", 'note "x" at g.b.p in F',
+    "finish a.p ra 3.2 in F", "flow a.p to g.b.p in F",
+    'lettering text("x", height: 3, at: a.p) in F',
+    "frame f = place(origin: a.p, z: g.b.p)", "point P = [1, 2] on a.p",
+    "view D = detail(of: F, at: g.b.p, d: 5)",
+    "view S = section(from: z, through: a.p, about: x, to: a.p)",
+    "view S = section(from: a.p, through: g.b.p, mark: F)"])
+def test_a_place_of_a_member_is_read_wherever_a_place_is(line):
+    if "about: x" in line:              # both on the axis: found, refused
+        with pytest.raises(PartError) as e:
+            of_assembly(line)
+        assert e.value.rule == "D31"
+        return
+    of_assembly("view G = look(from: y)\n" + line)
+
+
+def test_a_hole_of_a_member_is_folded():
+    d = views.read("partdim 0.3\npoint O = [0, 0, 0]\nview S = section("
+                   "from: x, through: O, about: z, fold: [m.tap])", {},
+                   {"m.tap": {"origin": [30, 30, 5], "axis": [1, 1, 0]}})
+    assert d.views[0]["fold"]["holes"][0]["hole"] == "m.tap"
+
+
+def test_a_dimension_of_a_member_has_its_value_and_tolerance():
+    line = "dim g.b.l: a.p to g.b.p below in F"
+    d = of_assembly(line, {"g": {"b": {"l": 40}}},
+                    tolerances={"g.b.l": {"plus": 1, "minus": 0}})
+    assert d.dimensions[0]["tolerance"]["plus"] == 1 and not d.warnings
+    for values in ({"g": {"b": {"L": 41}}}, {"g.b.l": 41}):
+        with pytest.raises(PartError) as e:
+            of_assembly(line, values)
+        assert e.value.code == "differs" and '"g.b.l"' in str(e.value)
+    # no number there, or nothing at all: nothing to compare
+    for values in ({"g": None}, {"g": {"b": {"l": "x"}}}, {"g": [1]}):
+        of_assembly(line, values)
+
+
+@pytest.mark.parametrize("line, rule, code", [
+    ("dim x: a.p to c.p below in F", "D02", "place"),
+    ("view S = look(from: a.z)", "D02", "frame"),
+    ("dim x: hole a.p in F", "D04", "hole_member"),
+    ("point a.z = [0, 0]", "D03", "syntax")])
+def test_what_is_refused_of_a_member(line, rule, code):
+    with pytest.raises(PartError) as e:
+        of_assembly(line, {"a": {"l": 1}})
+    assert (e.value.rule, e.value.code) == (rule, code)
+
+
+def test_a_member_that_is_absent():
+    line = 'note "{g.b.l:g}" at g.b.p in F when g != none'
+    assert not of_assembly(line, {"g": None}).notes
+    assert of_assembly(line, {"g": {"b": {"l": 4}}}).notes[0]["text"] == "4"
+
+
+def test_the_command_reads_an_assembly_within_an_assembly(tmp_path, capsys):
+    def run(values):
+        (tmp_path / "a.json").write_text(json.dumps({
+            "values": values, "frames": NOZZLES}))
+        return partdim_cli.main([str(tmp_path / "a.dim")])
+
+    (tmp_path / "a.dim").write_text(
+        "partdim 0.3\nview F = look(from: z)\n"
+        'dim g.b.l: a.p to g.b.p below in F\nnote "{g.b.l:g}"\n')
+    assert run({"g": {"b": {"l": 40}}}) == 0
+    assert "note: 40" in capsys.readouterr().out
+    deep = 1
+    for _ in range(30):
+        deep = {"b": deep}
+    for wrong in ({"b": {"l": [[1]]}}, {"b": {"l": 1e99}}, deep):
+        assert run({"g": wrong}) == 1
+        assert '"g" is' in capsys.readouterr().err

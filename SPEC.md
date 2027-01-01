@@ -286,8 +286,8 @@ e.g. where the bolts of a flange sit.
 `dia` across the axis, dashed or dash-dotted.
 
 **`note "…"`** adds a line under the drawing, **`note "…" at A`** a text with a leader. In a
-string `{name}` inserts a value, `{r.tag}` one of a row, `{name:g}` a number without trailing
-zeros, `{name:.1f}` one with one decimal; `%%c` is ⌀ and `%%d` is °.
+string `{name}` inserts a value, `{r.tag}` one of a row or of an object, also of one
+inside it (`{g.m.tag}`), `{name:g}` a number without trailing zeros, `{name:.1f}` one with one decimal; `%%c` is ⌀ and `%%d` is °.
 
 **`table marking "Marking|on the rim"`** adds a framed table, `|` parting title and subtitle.
 **`row marking "DN {dn}"`** is its next line. With **`table parts "Parts list" columns

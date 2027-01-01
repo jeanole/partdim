@@ -82,6 +82,27 @@ is Partdown's too: z is the normal, x is made square to it, y is z × x; without
 section turned by w about z. Frames of the part (its ports, its bends) are
 places too, and carry a direction. `let n = …` names a value.
 
+## The parts of an assembly
+
+```
+dim span: nozzle_1.end_b to nozzle_2.end_b below in F
+dim nozzle_1.l: nozzle_1.end_a to nozzle_1.end_b left in F
+note "{nozzle_1.da:g} x {nozzle_1.s:g}" at nozzle_1.end_b in F when nozzle_1 != none
+```
+
+A place of one part of an assembly is `MEMBER.NAME`, in an assembly within an assembly
+`GROUP.MEMBER.NAME`. It stands wherever a frame or point may be named. All places are in the
+coordinates of the assembly: the host places the parts and hands over their frames, points and values. What a text
+itself names with `point`, `frame`, `let` or `view` has no dot.
+
+- A dimension `nozzle_1.l` measures the value `l` of `nozzle_1` (D01) and prints the tolerance handed over as
+  `nozzle_1.l`.
+- `#` is replaced inside such a name as in any other: `dim nozzle_#.l: nozzle_#.end_a to nozzle_#.end_b left in F`.
+- A member that is not there is an error (D02). A line whose `when` is false does not look for its places: ask for
+  the number of members, or for `nozzle_2 != none` where the host hands over `none` for an absent one.
+- `hole MEMBER.NAME` is refused (D04): which equal holes belong to which part is not handed over. A `hole` at
+  a frame of the text counts those of the whole assembly.
+
 ## What stands in a view
 
 ```
@@ -178,7 +199,7 @@ sheet.views, sheet.dimensions, sheet.notes, sheet.warnings
 ```
 
 - `frames` are `{"origin", "axis"}`, perhaps with `"x"`; `points` are `[x, y, z]`, or `[r, z]` of the
-  half section. `form` is what `hole` reads: `profile`, `holes`, `threads`, `unread` as in 0.2, or
+  half section. Those of a part of an assembly have names with dots, `"nozzle_1.end_b"`; its values are an object, `{"nozzle_1": {"da": 60.3}}`. `form` is what `hole` reads: `profile`, `holes`, `threads`, `unread` as in 0.2, or
   `cylinders`, the round faces as `partup inspect --json` lists them. For a `.part` file the command
   asks PartUp for it. There a frame for a hole is named as in 0.2, or placed by the text.
 - A dimension has `name`, `kind` (`length`, `diameter`, `radius`, `angle`, `hole`), `value`, `printed`

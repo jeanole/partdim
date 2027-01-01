@@ -1,0 +1,6 @@
+// expect: error D01
+// rule: a dimension named like a value of a member measures that value
+// part: nozzles.json
+partdim 0.3
+view F = look(from: [0, 0, -1], up: y)
+dim nozzle_1.l: nozzle_2.end_a to nozzle_2.end_b left in F
