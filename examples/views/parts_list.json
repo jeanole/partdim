@@ -1,0 +1,8 @@
+{"values": {"span": 120,
+            "words": {"title": "Parts list", "pos": "Pos", "qty": "Qty", "part": "Part"},
+            "parts": [{"pos": 1, "qty": 1, "name": "Pipe 168.3 x 4.5", "material": "1.4571"},
+                      {"pos": 2, "qty": 1, "name": "Nozzle 60.3 x 2", "material": "1.4571"},
+                      {"pos": 3, "qty": 1, "name": "Nozzle 33.7 x 2", "material": "1.4404"}]},
+ "frames": {"nozzle_1.end_b": {"origin": [-60, 180, 0], "axis": [0, 1, 0]},
+            "nozzle_2.end_b": {"origin": [60, 160, 0], "axis": [0, 1, 0]}},
+ "extras": {"balloons": ["pipe", "nozzle_1", "nozzle_2"]}}

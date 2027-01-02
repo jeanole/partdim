@@ -159,6 +159,9 @@ MESSAGES = {
     "extra_host": '"{word}": this program adds nothing by itself',
     "extra_kind": "this program adds no {kind}",
     "extra_name": 'this program adds nothing called "{name}"',
+    "item_kind": '"{word}": this program hands over no {kind}',
+    "item_name": '"{word}": this program has nothing called "{name}"',
+    "item_twice": 'the {word} "{name}" stands in the view {view} already',
     # what the shape has
     "place": _where,
     "frame": 'no frame "{name}"',

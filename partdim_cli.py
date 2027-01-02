@@ -21,7 +21,8 @@ KEYS = ("values", "points", "frames", "profile", "holes", "threads",
 RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
 VIEWS = ("sheet", "front", "views", "dimensions", "axes", "lines", "notes",
-         "letterings", "finishes", "tables", "flow", "extra", "warnings")
+         "letterings", "finishes", "balloons", "welds", "tables", "flow",
+         "extra", "warnings")
 MAX_GROUPS = 10         # assemblies inside one another
 OPEN = {"z": "z = {:.10g}", "hole": "hole diameter {:.10g}",
         "position": "position of a hole {:.10g}", "around": "angle {:.10g}°",
@@ -263,6 +264,12 @@ def _views(d: partdim_views.Sheet):
     for t in d.letterings:
         yield (f"lettering: {plain(t['text'])}, {t['height']:.10g} high  "
                f"at {at(t['at'])}  in {t['view']}")
+    for b in d.balloons:
+        yield (f"balloon: {b['name']}"
+               + (f"  at {at(b['at'])}" if b["at"] else "")
+               + f"  in {b['view']}")
+    for w in d.welds:
+        yield f"weld: {w['name']}  in {w['view']}"
     for t in d.tables:
         yield f"table: {t['name']}  " + " | ".join(map(plain, t["head"]))
         for r in [t["columns"], *t["rows"]]:

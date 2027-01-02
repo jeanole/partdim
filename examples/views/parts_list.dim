@@ -1,0 +1,16 @@
+partdim 0.3
+// An assembly with its parts list. The rows come from the program that hands
+// over the assembly, and so do the position numbers at the balloons; the text
+// says which columns the list has and on which sheet it stands.
+
+view F = look(from: [0, 0, -1], up: y)
+
+dim span: nozzle_1.end_b to nozzle_2.end_b below in F
+balloon pipe in F
+balloon nozzle_1 at nozzle_1.end_b in F
+balloon nozzle_2 at nozzle_2.end_b in F
+
+table list "{words.title}" columns "{words.pos} | {words.qty} | {words.part} | Material" on workshop
+each p in parts {
+  row list "{p.pos} | {p.qty} | {p.name} | {p.material}" on workshop
+}

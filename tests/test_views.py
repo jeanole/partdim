@@ -663,3 +663,94 @@ def test_the_command_lists_what_is_to_be_added(capsys):
     assert partdim_cli.main([case, *part, "--json", "--sheet", "customer"]) == 0
     assert json.loads(capsys.readouterr().out)["extra"] == {
         "dims": ["nozzle_2.l"], "balloons": []}
+
+
+SEAMS = {"balloons": ["a", "g.b"], "welds": ["a.n1", "a.n2"]}
+
+
+def test_position_numbers_and_welds_of_the_text():
+    d = of_assembly("view L = look(from: left)\nballoon a in F\n"
+                    "balloon a at a.q in L\nballoon g.b\n"
+                    "each i in 1..2 {\nweld a.n# in L\n}", extras=SEAMS)
+    assert d.balloons == [{"name": "a", "view": "F", "at": None},
+                          {"name": "a", "view": "L", "at": (0, 30, 0)},
+                          {"name": "g.b", "view": "F", "at": None}]
+    assert d.welds == [{"name": "a.n1", "view": "L"},
+                       {"name": "a.n2", "view": "L"}]
+    assert d.extra == {"balloons": [], "welds": []}
+
+
+@pytest.mark.parametrize("lines, written, balloons, welds", [
+    ("extra auto\nballoon a in F", 1, ["g.b"], ["a.n1", "a.n2"]),
+    ("weld a.n2 in F\nextra auto", 1, ["a", "g.b"], ["a.n1"]),
+    ("extra auto\nballoon a in F on customer", 0, ["a", "g.b"],
+     ["a.n1", "a.n2"]),
+    ("extra auto\nweld a.n1 in F on workshop", 1, ["a", "g.b"], ["a.n2"]),
+    ("extra auto\nballoon z at z.p in F when 1 > 2", 0, ["a", "g.b"],
+     ["a.n1", "a.n2"]),
+    # these speak only of what is added
+    ("balloon a in F\nextra none\nwithout a", 1, [], []),
+    # a dimension of that name is something else
+    ("extra auto\ndim a.n1: a.p to a.q left in F", 0, ["a", "g.b"],
+     ["a.n1", "a.n2"])])
+def test_what_the_text_writes_is_not_added(lines, written, balloons, welds):
+    d = of_assembly(lines, extras=SEAMS)
+    assert len(d.balloons + d.welds) == written
+    assert d.extra == {"balloons": balloons, "welds": welds}
+
+
+@pytest.mark.parametrize("lines, extras, rule, code", [
+    ("balloon a in F", None, "D04", "item_kind"),
+    ("weld a.n1 in F", {"balloons": ["a"]}, "D04", "item_kind"),
+    ("balloon b in F", SEAMS, "D02", "item_name"),
+    ("weld a in F", SEAMS, "D02", "item_name"),
+    ("balloon a at a.r in F", SEAMS, "D02", "place"),
+    ("balloon a in X", SEAMS, "D02", "view"),
+    ("weld a.n1 at a.p in F", SEAMS, "D03", "syntax"),
+    ('balloon a "7" in F', SEAMS, "D03", "syntax"),
+    ("balloon a in F\nballoon a at a.p in F", SEAMS, "D06", "item_twice"),
+    ("weld a.n1 in F\nweld a.n1 in F", SEAMS, "D06", "item_twice"),
+    # a place off the cut of a bent section
+    ("view B = section(from: x, through: a.q, about: z, to: g.b.p)\n"
+     "point O = [9, 9, 9]\nballoon a at O in B", SEAMS, "D31", "off_halves")])
+def test_what_is_refused_of_position_numbers_and_welds(lines, extras, rule,
+                                                       code):
+    with pytest.raises(PartError) as e:
+        of_assembly(lines, extras=extras)
+    assert (e.value.rule, e.value.code) == (rule, code)
+
+
+def test_the_command_lists_position_numbers_and_welds(capsys):
+    cases = DOCS.parent / "conformance"
+    case = [str(cases / "113-position-numbers-and-welds.dim"), "--part",
+            str(cases / "parts/seams.json")]
+    assert partdim_cli.main(case) == 0
+    out = capsys.readouterr().out
+    assert ("balloon: nozzle_1  in F\nballoon: nozzle_1  at [0, 0, 0]  in L\n"
+            "weld: nozzle_1.n1  in F\n") in out
+    assert partdim_cli.main([*case, "--json", "--sheet", "customer"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert len(out["balloons"]) == 2 and out["welds"] == []
+    assert out["extra"] == {"balloons": ["nozzle_2"],
+                            "welds": ["nozzle_1.n1", "nozzle_2.n1"]}
+
+
+def test_the_parts_list_of_the_example(capsys):
+    case = str(DOCS.parent / "examples/views/parts_list.dim")
+    assert partdim_cli.main([case]) == 0
+    out = capsys.readouterr().out
+    assert ("table: list  Parts list\n       Pos | Qty | Part | Material\n"
+            "       1 | 1 | Pipe 168.3 x 4.5 | 1.4571\n") in out
+    assert out.count("balloon: ") == 3
+    assert partdim_cli.main([case, "--sheet", "customer"]) == 0
+    assert "table" not in capsys.readouterr().out
+
+
+def test_the_head_of_a_column_may_come_from_a_value():
+    def heads(columns):
+        return of_assembly(f'table t "T" columns "{columns}"',
+                           {"a": "x | y"}).tables[0]["columns"]
+    assert heads("{a} | B") == ["x | y", "B"]    # its | parts nothing
+    with pytest.raises(PartError) as e:
+        heads("{b} | B")
+    assert e.value.rule == "D02"

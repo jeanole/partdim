@@ -126,6 +126,26 @@ refused (D02), and so is a kind it does not have, or either statement where it h
 stay with it: to leave out what measures the same as a dimension of the text under another name, and to print the part's
 tolerance at a dimension it adds.
 
+## Position numbers and welds
+
+```
+balloon nozzle_1 in F
+balloon flange_1 at flange_1.face in L
+weld flange_1.n1 in F
+weld flange_1.n2 in F on workshop
+```
+
+The text may also name single ones of the `balloons` and `welds` the host can add, and the view each stands in:
+
+- **`balloon MEMBER`** shows the position number of a part. The number is the host's, from its parts list; the
+  text does not state it. `at PLACE` says where the leader points, without it the host chooses.
+- **`weld NAME`** shows the symbol of a seam. What it says (type, size, all round) belongs to the assembly, as a
+  tolerance belongs to the part.
+- The names are those the host hands over in `extras`. One it does not have is refused (D02), and so is the statement
+  where it hands over none of that kind (D04). The same one twice in one view is refused (D06); in two views it may stand.
+- One the text writes takes the place of the one added, on the sheets where it stands. `extra none` and `without`
+  speak only of what is added: what the text writes stays.
+
 ## What stands in a view
 
 ```
@@ -163,6 +183,9 @@ size (D01).
 `lettering` is what is engraved or stamped on the part, written like Partdown's
 `text(…)` and centred on its place. It keeps its true size: `height` is
 millimetres of the part, not of the sheet.
+
+In a `table` the title and the heads of the columns may have placeholders, as the cells of a `row`: so a parts list
+can take its rows and its language from the host ([`parts_list.dim`](examples/views/parts_list.dim)).
 
 `axis ring(center: P, d: k)` stands about another place than the origin.
 
@@ -227,6 +250,9 @@ sheet.views, sheet.dimensions, sheet.notes, sheet.extra, sheet.warnings
   asks PartUp for it. There a frame for a hole is named as in 0.2, or placed by the text.
 - `extras` is what the host can add, `{"dims": ["nozzle_1.l"], "balloons": ["nozzle_1"]}`, in a JSON file the key
   `"extras"`. `sheet.extra` has the same kinds with the names to be added. The command lists them and adds nothing.
+- `sheet.balloons` has what `balloon` names, each with `name`, `view` and `at` (`[x, y, z]` or `None`), `sheet.welds` the
+  same without `at`. They are no longer in `sheet.extra`: a program that hands over `balloons` or `welds` has to draw
+  these, too, or they are missing.
 - A dimension has `name`, `kind` (`length`, `diameter`, `radius`, `angle`, `hole`), `value`, `printed`
   (without the tolerance), `points` (`[x, y, z]`), `about` (a point and a direction), `view`, `side`,
   `ref`, `tolerance`, `text`, `line`, where it prints another size than the measured `value` also `nominal`, and for a hole `count` and `after`, what follows the diameter.

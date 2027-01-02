@@ -36,6 +36,7 @@ PLANES = {"xy": ("x", "y", (0.0, 0.0, 1.0)),
           "xz": ("x", "z", (0.0, -1.0, 0.0)),
           "yz": ("y", "z", (1.0, 0.0, 0.0))}
 MAX_VIEWS = 12
+MAX_ITEMS = 200                 # balloons, and as many welds
 
 # a place: of the part, or of a part of an assembly, MEMBER.NAME
 PLACE = rf"{NAME}(?:\.{NAME})*"
@@ -77,6 +78,8 @@ class Sheet:
     notes: list = field(default_factory=list)
     letterings: list = field(default_factory=list)
     finishes: list = field(default_factory=list)
+    balloons: list = field(default_factory=list)  # position numbers
+    welds: list = field(default_factory=list)  # symbols of its seams
     tables: list = field(default_factory=list)
     flow: tuple | None = None
     tolerances: dict = field(default_factory=dict)  # of the part, by name
@@ -542,7 +545,8 @@ def _table(d, rest, _view):
     d.tables.append({"name": m[1], "head": [
         c.strip() for c in x.fill(m[2], d.values).split("|")],
                      "rows": [], "columns":
-                     [c.strip() for c in m[3].split("|")] if m[3] else []})
+                     [x.fill(c.strip(), d.values) for c in m[3].split("|")]
+                     if m[3] else []})
 
 
 def _row_stmt(d, rest, _view):
@@ -599,6 +603,36 @@ def _without(d, rest, _view):
     d.without.add(name)
 
 
+def _of_host(d, word: str, name: str, view: str) -> None:
+    """Has the host this member or seam, and does the view not show it yet?"""
+    kind = f"{word}s"
+    if kind not in (d.offered or {}):
+        raise TextError(rule="D04", code="item_kind", word=word, kind=kind)
+    if name not in d.offered[kind]:
+        raise TextError(rule="D02", code="item_name", word=word, name=name)
+    shown = getattr(d, kind)
+    if any(e["name"] == name and e["view"] == view for e in shown):
+        raise TextError(rule="D06", code="item_twice", word=word, name=name,
+                        view=view)
+    partdim._full(shown, MAX_ITEMS, kind)
+
+
+def _balloon(d, rest, view):
+    """``balloon MEMBER [at PLACE]``: its position number, which the host
+    knows."""
+    m = x.parse(rf"({CALLED})(?: at ({PLACE}))?", "balloon", rest)
+    _of_host(d, "balloon", m[1], view)
+    d.balloons.append({"name": m[1], "view": view,
+                       "at": d.spot(m[2]) if m[2] else None})
+
+
+def _weld(d, rest, view):
+    """``weld NAME``: the symbol of a seam; what it says the host knows."""
+    name = x.parse(rf"({CALLED})", "weld", rest)[1]
+    _of_host(d, "weld", name, view)
+    d.welds.append({"name": name, "view": view})
+
+
 def _extras(given) -> dict | None:
     """What a host can add, checked: kind -> names."""
     if given is None:
@@ -614,13 +648,16 @@ def _extras(given) -> dict | None:
 
 
 def _left_to_add(d: Sheet) -> None:
-    """Takes out of ``extra`` what the text leaves out, and the dimensions it
-    writes itself."""
-    written = {m["name"].lower() for m in d.dimensions}
+    """Takes out of ``extra`` what the text leaves out, and what it writes
+    itself."""
+    dims = {m["name"].lower() for m in d.dimensions}
+    written = {"dims": dims, "overall": dims,
+               **{kind: {e["name"].lower() for e in getattr(d, kind)}
+                  for kind in ("balloons", "welds")}}
     for kind, names in d.extra.items():
         d.extra[kind] = [
             n for n in names if n not in d.without
-            and not (kind in ("dims", "overall") and n.lower() in written)]
+            and n.lower() not in written[kind]]
 
 
 STATEMENTS = {"front": _front, "let": _let, "frame": _frame,
@@ -628,6 +665,7 @@ STATEMENTS = {"front": _front, "let": _let, "frame": _frame,
               "dim": _dimension, "axis": _axis,
               "line": _line, "note": _note, "finish": _finish,
               "lettering": _lettering,
+              "balloon": _balloon, "weld": _weld,
               "table": _table, "row": _row_stmt, "flow": _flow,
               "extra": _extra, "without": _without}
 NO_VIEW = ("front", "let", "frame", "point", "view", "table", "row",
@@ -1017,7 +1055,8 @@ def _marked(d: Sheet, v: dict) -> None:
 
 
 PLACED = {"axis": "axes", "line": "lines", "note": "notes",
-          "finish": "finishes", "lettering": "letterings"}
+          "finish": "finishes", "lettering": "letterings",
+          "balloon": "balloons", "weld": "welds"}
 
 
 def _on_cut(d: Sheet, word: str, view: str) -> None:
@@ -1071,8 +1110,10 @@ def read(text: str, values: dict, frames: dict | None = None,
                     and ``unread`` of 0.2, or only ``cylinders``, the round
                     faces as ``partup inspect`` lists them
     ``extras``      what the host can add by itself, kind (:data:`KINDS`) ->
-                    names. ``extra`` of the result has those it is to add;
-                    without it ``extra`` and ``without`` are refused
+                    names. ``extra`` of the result has those it is to add,
+                    ``balloons`` and ``welds`` those the text writes itself;
+                    without it ``extra``, ``without``, ``balloon`` and
+                    ``weld`` are refused
     """
     if sheet not in SHEETS:
         raise TextError(code="sheet", name=sheet)

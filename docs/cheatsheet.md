@@ -107,6 +107,8 @@ finish P ra 3.2 [to 6.3] ["text"] in F
 lettering text("SN 7", height: 3, at: P) in F         engraved, true size
 extra auto|none [dims|overall|balloons|welds]         what the drawing program adds by itself, if it can
 without NAME                                 … except this one
+balloon MEMBER [at P] in F                   its position number, if the drawing program has one
+weld NAME in F                               the symbol of a seam, likewise
 table, row, flow, each, when, on workshop|customer    as in 0.2; flow P to Q in F
 ```
 
