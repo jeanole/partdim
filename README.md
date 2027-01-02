@@ -251,7 +251,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.3.3, early: the language may still change. Version 0.3 of the language is a draft.
+Version 0.3.4, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 99 cases; `run.py` meets
@@ -267,6 +267,12 @@ Version 0.3.3, early: the language may still change. Version 0.3 of the language
 - **Not covered in 0.2:** parts that are not turned (of one that is turned but for a flat or a handle,
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.3.4:** in files of version 0.3 the text names single position numbers and weld symbols, `balloon nozzle_1 in F` and
+`weld flange_1.n1 in F`, out of those a program that draws hands over (`extras`). Such a program has to draw
+`sheet.balloons` and `sheet.welds`, too: what the text writes is no longer in `sheet.extra` and would be missing. The
+heads of a table's columns may have placeholders, as in 0.2; braces there were printed as they stood, and are now refused
+where they are no placeholder.
 
 **New in 0.3.3:** in files of version 0.3 a place or a value of one part of an assembly has a name, `nozzle_1.end_b` and
 `{nozzle_1.da:g}`, and `extra auto`, `extra none` and `without nozzle_2.angle` say what a program that draws adds by itself.
