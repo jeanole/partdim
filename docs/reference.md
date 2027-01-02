@@ -449,6 +449,11 @@ leaves out a kind (`dims`, `overall`, `balloons`, `welds`) and `without nozzle_2
 write replaces the added one of its name. The names come from that program; where it has none, these lines are
 refused. [The rules](../SPEC-0.3.md#what-the-program-adds).
 
+**Position numbers and welds.** `balloon nozzle_1 in F` shows the position number of a part, `balloon flange_1 at
+flange_1.face in L` with its leader at that place, and `weld flange_1.n1 in F` the symbol of a seam. Number and symbol
+come from the program that draws; you say only that they stand there. One you write replaces the added one.
+[The rules](../SPEC-0.3.md#position-numbers-and-welds).
+
 A length the view shows foreshortened is refused:
 
 ```text

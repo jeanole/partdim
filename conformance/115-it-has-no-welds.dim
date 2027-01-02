@@ -1,0 +1,6 @@
+// expect: error D04
+// rule: a weld is refused where the program that draws hands over none
+// part: extras.json
+partdim 0.3
+view F = look(from: z)
+weld nozzle_1.n1 in F

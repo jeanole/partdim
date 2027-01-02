@@ -1,0 +1,6 @@
+// expect: error D02
+// rule: a weld shown is one the program that draws has
+// part: seams.json
+partdim 0.3
+view F = look(from: z)
+weld nozzle_1.n9 in F

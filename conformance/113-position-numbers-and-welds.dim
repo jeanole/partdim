@@ -1,0 +1,11 @@
+// expect: ok
+// warnings: 0
+// rule: the text names single position numbers and welds of the program that draws
+// part: seams.json
+partdim 0.3
+view F = look(from: z)
+view L = look(from: left)
+extra auto
+balloon nozzle_1 in F
+balloon nozzle_1 at A in L
+weld nozzle_1.n1 in F on workshop

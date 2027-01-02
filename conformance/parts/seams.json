@@ -1,0 +1,3 @@
+{"points": {"A": [0, 0, 0]},
+ "extras": {"balloons": ["nozzle_1", "nozzle_2"],
+            "welds": ["nozzle_1.n1", "nozzle_2.n1"]}}
