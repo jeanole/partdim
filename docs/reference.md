@@ -433,6 +433,9 @@ view it stands; the rest of the arrangement is up to the program that draws.
   aslant.
 - `dim d: dia P in F` is a diameter about the z axis, `dia P about h` one about the axis of a frame,
   `radius P about C` a radius.
+- `dim width: overall below in F` is the size of the whole body from left to right, with `left` or `right` from bottom
+  to top. It needs the box round the body: of a `.part` PartUp gives it, in a JSON file it is the key `box`, the lowest
+  and the highest corner. In a view turned so that the side runs along none of x, y and z it is refused.
 - `dim b: hole h in F` counts the holes like the one at the frame `h` and says depth, sinks and thread. It
   reads them from the shape of the part. Of a `.part` that does not turn about z it counts the round
   holes along the same direction, as wide and as long.

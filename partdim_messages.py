@@ -162,6 +162,13 @@ MESSAGES = {
     "item_kind": '"{word}": this program hands over no {kind}',
     "item_name": '"{word}": this program has nothing called "{name}"',
     "item_twice": 'the {word} "{name}" stands in the view {view} already',
+    "overall_side": 'the dimension "{name}": overall needs its side: above, '
+                    "below, left or right",
+    "overall_detail": 'the dimension "{name}": the detail {view} does not '
+                      "show the whole body",
+    "overall_aslant": 'the dimension "{name}": in the view {view} this side '
+                      "runs along none of x, y and z, and only along those "
+                      "the size of the whole body is known",
     # what the shape has
     "place": _where,
     "frame": 'no frame "{name}"',

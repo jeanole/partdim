@@ -1,0 +1,6 @@
+// expect: error D01
+// rule: a size of the whole body named like a value of the part measures it
+// part: box.json
+partdim 0.3
+view F = look(from: front)
+dim l: overall below in F

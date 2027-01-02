@@ -17,7 +17,7 @@ import partdim_views
 from partdim_expr import MAX_NUMBER, PartError, Values, statements
 
 KEYS = ("values", "points", "frames", "profile", "holes", "threads",
-        "tolerances", "unread", "extras")
+        "tolerances", "unread", "extras", "box")
 RESULT = ("dimensions", "lines", "notes", "finishes", "details", "marks",
           "tables", "flow", "extra", "added", "open", "warnings")
 VIEWS = ("sheet", "front", "views", "dimensions", "axes", "lines", "notes",
@@ -151,7 +151,8 @@ def read(sheet, part=None, overrides=None, shape=True) -> partdim.Drawing:
             reason = f"no shape from {part.name}: {e}"
             warnings.append(reason)
     try:
-        data.pop("extras", None)        # only 0.3 knows them
+        for key in ("extras", "box"):   # only 0.3 knows them
+            data.pop(key, None)
         out = partdim.read(text, **data)
     except PartError as e:
         if e.rule in ("D03", "D04"):    # or a later release knows it
@@ -192,8 +193,8 @@ def read_views(sheet, part=None, overrides=None, shape=True,
     text = _text(sheet)
     part = pathlib.Path(part) if part else part_of(sheet)
     data, warnings = read_part(part, overrides)
-    # only "hole" asks for the shape of the part
-    asks = re.search(r":\s*hole\b", re.sub(r'//.*|"[^"]*"', "", text))
+    # only "hole" and "overall" ask for the shape of the part
+    asks = re.search(r":\s*(?:hole|overall)\b", re.sub(r'//.*|"[^"]*"', "", text))
     if shape and part.suffix != ".json" and asks:
         inputs = {n: v for n, v in (overrides or {}).items()
                   if n not in data["values"].lets}
@@ -226,7 +227,7 @@ def views_of(text: str, data: dict, on: str) -> partdim_views.Sheet:
     return partdim_views.read(
         text, data.get("values", {}), data.get("frames"), on,
         data.get("tolerances"), {k: data[k] for k in (
-            "profile", "holes", "threads", "unread", "cylinders")
+            "profile", "holes", "threads", "unread", "cylinders", "box")
             if k in data}, data.get("points"), data.get("extras"))
 
 
