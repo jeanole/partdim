@@ -252,7 +252,7 @@ drawing.warnings     # what is not wrong, but worth a look
 
 ## Where it stands
 
-Version 0.3.4, early: the language may still change. Version 0.3 of the language is a draft.
+Version 0.3.5, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
   table above is read, measured and checked. `conformance/` holds 102 cases; `run.py` meets
@@ -268,6 +268,11 @@ Version 0.3.4, early: the language may still change. Version 0.3 of the language
 - **Not covered in 0.2:** parts that are not turned (of one that is turned but for a flat or a handle,
   what turns is dimensioned and a warning names the rest), and
   [more](SPEC.md#10-not-implemented-not-covered).
+
+**New in 0.3.5:** in files of version 0.3 `dim width: overall below in F` is the size of the whole body along a side of a
+view. It is measured on the box round the body, which PartUp gives of a `.part`; a program that draws hands it over as
+`box`. The ends of such a dimension lie on that box, not on an edge: where its extension lines end is for that program to
+find. Where the side runs along none of x, y and z the size is refused.
 
 **New in 0.3.4:** in files of version 0.3 the text names single position numbers and weld symbols, `balloon nozzle_1 in F` and
 `weld flange_1.n1 in F`, out of those a program that draws hands over (`extras`). Such a program has to draw
