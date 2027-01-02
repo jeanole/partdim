@@ -454,7 +454,9 @@ refused. [The rules](../SPEC-0.3.md#what-the-program-adds).
 
 **Position numbers and welds.** `balloon nozzle_1 in F` shows the position number of a part, `balloon flange_1 at
 flange_1.face in L` with its leader at that place, and `weld flange_1.n1 in F` the symbol of a seam. Number and symbol
-come from the program that draws; you say only that they stand there. One you write replaces the added one.
+come from the program that draws; you say only that they stand there. One you write replaces the added one. Where you write
+some yourself, a warning names the parts still without a number and the seams not shown; `without nozzle_2` says that one
+is left out on purpose.
 [The rules](../SPEC-0.3.md#position-numbers-and-welds).
 
 **A parts list** is a table. Where the program that draws hands over its parts as a list of rows, the list follows them,
