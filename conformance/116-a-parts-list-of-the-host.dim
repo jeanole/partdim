@@ -1,0 +1,13 @@
+// expect: ok
+// table: list | Pos | Part
+// cells: list | 1 | Pipe
+// cells: list | 2 | Bolt M16
+// warnings: 0
+// rule: rows and the heads of the columns may come from the program that draws
+// part: parts-list.json
+partdim 0.3
+view F = look(from: z)
+table list "{words.title}" columns "{words.pos} | {words.part}"
+each p in parts {
+  row list "{p.pos} | {p.name}"
+}

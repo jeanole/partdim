@@ -454,6 +454,20 @@ flange_1.face in L` with its leader at that place, and `weld flange_1.n1 in F` t
 come from the program that draws; you say only that they stand there. One you write replaces the added one.
 [The rules](../SPEC-0.3.md#position-numbers-and-welds).
 
+**A parts list** is a table. Where the program that draws hands over its parts as a list of rows, the list follows them,
+and the text says which columns it has:
+
+```text
+table list "{words.title}" columns "{words.pos} | {words.part}" on workshop
+each p in parts {
+  row list "{p.pos} | {p.name}" on workshop
+}
+```
+
+The names (`parts`, `pos`, `words`) are those of that program. `on workshop` stands on both lines: on the rows alone, the
+other sheet shows a table without rows. PartDim does not check that the list is complete, nor that its numbers
+are those at the balloons; take both from one source ([`parts_list.dim`](../examples/views/parts_list.dim)).
+
 A length the view shows foreshortened is refused:
 
 ```text

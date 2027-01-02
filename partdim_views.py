@@ -545,7 +545,8 @@ def _table(d, rest, _view):
     d.tables.append({"name": m[1], "head": [
         c.strip() for c in x.fill(m[2], d.values).split("|")],
                      "rows": [], "columns":
-                     [c.strip() for c in m[3].split("|")] if m[3] else []})
+                     [x.fill(c.strip(), d.values) for c in m[3].split("|")]
+                     if m[3] else []})
 
 
 def _row_stmt(d, rest, _view):

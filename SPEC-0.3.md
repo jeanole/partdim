@@ -184,6 +184,9 @@ size (D01).
 `text(…)` and centred on its place. It keeps its true size: `height` is
 millimetres of the part, not of the sheet.
 
+In a `table` the title and the heads of the columns may have placeholders, as the cells of a `row`: so a parts list
+can take its rows and its language from the host ([`parts_list.dim`](examples/views/parts_list.dim)).
+
 `axis ring(center: P, d: k)` stands about another place than the origin.
 
 ## Tolerances

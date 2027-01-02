@@ -733,3 +733,24 @@ def test_the_command_lists_position_numbers_and_welds(capsys):
     assert len(out["balloons"]) == 2 and out["welds"] == []
     assert out["extra"] == {"balloons": ["nozzle_2"],
                             "welds": ["nozzle_1.n1", "nozzle_2.n1"]}
+
+
+def test_the_parts_list_of_the_example(capsys):
+    case = str(DOCS.parent / "examples/views/parts_list.dim")
+    assert partdim_cli.main([case]) == 0
+    out = capsys.readouterr().out
+    assert ("table: list  Parts list\n       Pos | Qty | Part | Material\n"
+            "       1 | 1 | Pipe 168.3 x 4.5 | 1.4571\n") in out
+    assert out.count("balloon: ") == 3
+    assert partdim_cli.main([case, "--sheet", "customer"]) == 0
+    assert "table" not in capsys.readouterr().out
+
+
+def test_the_head_of_a_column_may_come_from_a_value():
+    def heads(columns):
+        return of_assembly(f'table t "T" columns "{columns}"',
+                           {"a": "x | y"}).tables[0]["columns"]
+    assert heads("{a} | B") == ["x | y", "B"]    # its | parts nothing
+    with pytest.raises(PartError) as e:
+        heads("{b} | B")
+    assert e.value.rule == "D02"
