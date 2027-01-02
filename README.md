@@ -255,8 +255,8 @@ drawing.warnings     # what is not wrong, but worth a look
 Version 0.3.5, early: the language may still change. Version 0.3 of the language is a draft.
 
 - **Works:** turned parts with holes along, across or slanted to the axis; everything in the
-  table above is read, measured and checked. `conformance/` holds 102 cases; `run.py` meets
-  99 of them here. Of the others, two are rules nobody has to meet yet and one needs a
+  table above is read, measured and checked. `conformance/` holds 103 cases; `run.py` meets
+  100 of them here. Of the others, two are rules nobody has to meet yet and one needs a
   program that draws.
 - **Not in this repository:** a program that draws, and one that builds solids. The shape,
   with its holes, comes [as data](SPEC.md#2-the-part-as-data), or for a `.part` file from

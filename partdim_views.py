@@ -87,6 +87,7 @@ class Sheet:
     nominals: dict = field(default_factory=dict)  # theirs, to be printed
     form: dict = field(default_factory=dict)  # section and holes, or faces
     left_out: set = field(default_factory=set)  # dimensions not on this sheet
+    passed: set = field(default_factory=set)  # (kind, name) not on this sheet
     extra: dict = field(default_factory=dict)  # kind -> names to be added
     offered: dict | None = None  # the same, all the host can add
     without: set = field(default_factory=set)  # names left out of them
@@ -709,6 +710,21 @@ def _left_to_add(d: Sheet) -> None:
             and n.lower() not in written[kind]]
 
 
+def _forgotten(d: Sheet) -> list:
+    """Warnings: where a sheet writes balloons itself, the parts that have
+    none on it, and likewise its welds. What the text leaves out by name, or
+    limits to another sheet, is no oversight."""
+    def missing(kind):
+        if not (written := {e["name"] for e in getattr(d, kind)}):
+            return []
+        told = written | d.without | set(d.extra[kind]) | {
+            n for k, n in d.passed if k == kind}
+        return [n for n in dict.fromkeys(d.offered[kind]) if n not in told]
+
+    return [Message("no_balloon", name=n) for n in missing("balloons")] + [
+        Message("no_weld", name=n) for n in missing("welds")]
+
+
 STATEMENTS = {"front": _front, "let": _let, "frame": _frame,
               "point": _point, "view": _view_stmt,
               "dim": _dimension, "axis": _axis,
@@ -1216,6 +1232,8 @@ def read(text: str, values: dict, frames: dict | None = None,
             if not applies:
                 if word == "dim":
                     d.left_out.add(rest.split(":")[0].lower())
+                elif word in ("balloon", "weld"):
+                    d.passed.add((f"{word}s", rest.split(" ")[0]))
                 return
             if word in NO_VIEW or (
                     word == "note" and view is None and rest.endswith('"')):
@@ -1243,5 +1261,5 @@ def read(text: str, values: dict, frames: dict | None = None,
     there = {m["name"].lower() for m in d.dimensions} | d.left_out | {
         n.lower() for k in ("dims", "overall") for n in d.extra.get(k, ())}
     d.warnings += [Message("unshown", name=n) for n in tolerances or {}
-                   if n.lower() not in there]
+                   if n.lower() not in there] + _forgotten(d)
     return d

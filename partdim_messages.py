@@ -243,6 +243,10 @@ MESSAGES = {
                   "on {table}, the row on {row}",
     "unshown": 'the tolerance "{name}" stands in no drawing: no dimension '
                "measures it",
+    "no_balloon": '"{name}" has no position number on this sheet: balloon '
+                  "{name}, or without {name}",
+    "no_weld": 'the weld "{name}" stands nowhere on this sheet: weld {name}, '
+               "or without {name}",
     "wrong_fit": lambda p: (
         f'"{p["name"]}": {p["fit"]} is a fit for '
         + ("a shaft, but this is a bore" if p["bore"]

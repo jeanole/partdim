@@ -145,6 +145,9 @@ The text may also name single ones of the `balloons` and `welds` the host can ad
   where it hands over none of that kind (D04). The same one twice in one view is refused (D06); in two views it may stand.
 - One the text writes takes the place of the one added, on the sheets where it stands. `extra none` and `without`
   speak only of what is added: what the text writes stays.
+- On a sheet whose text writes a `balloon`, every part the host can number and that has no number there is a warning
+  (`no_balloon`), and likewise a seam where it writes a `weld` (`no_weld`). None is given for one that `extra auto`
+  adds, that `without` names, or whose line holds for another sheet or is left out by its `when`.
 
 ## What stands in a view
 

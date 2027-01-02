@@ -852,3 +852,26 @@ def test_partup_gives_the_box_of_a_part(name, sides, tmp_path):
     d = partdim_cli.read_views(tmp_path / "a.dim",
                                DOCS.parent / f"examples/views/{name}.part")
     assert [round(m["value"], 6) for m in d.dimensions] == list(sides)
+
+
+@pytest.mark.parametrize("lines, codes", [
+    ("", []), ("extra none", []), ("balloon a in F\nballoon g.b in F", []),
+    ("balloon a in F", [("no_balloon", "g.b")]),
+    ("balloon g.b in F\nextra none balloons", [("no_balloon", "a")]),
+    ("weld a.n2 in F", [("no_weld", "a.n1")]),
+    ("balloon a in F\nweld a.n1 in F",
+     [("no_balloon", "g.b"), ("no_weld", "a.n2")]),
+    # the other is added, or left out on purpose
+    ("balloon a in F\nextra auto", []), ("balloon a in F\nwithout g.b", []),
+    ("balloon a in F\nextra auto\nwithout g.b", []),
+    ("balloon a in F\nextra auto welds", [("no_balloon", "g.b")]),
+    ("balloon a in F\nballoon g.b at a.p in F on customer", []),
+    ("balloon a in F\nballoon g.b in F when 1 > 2", []),
+    ("balloon a in F\nwithout g.b on customer", [("no_balloon", "g.b")]),
+    # a line of another kind says nothing of it
+    ("weld a.n1 in F\nballoon a.n2 in F on customer", [("no_weld", "a.n2")]),
+    # this sheet writes none
+    ("balloon a in F on customer", [])])
+def test_what_is_missing_beside_what_the_text_writes(lines, codes):
+    d = of_assembly(lines, extras=SEAMS)
+    assert [(w.code, w.params["name"]) for w in d.warnings] == codes

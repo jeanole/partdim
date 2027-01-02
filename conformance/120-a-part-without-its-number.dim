@@ -1,0 +1,7 @@
+// expect: ok
+// warnings: 1
+// rule: where a text writes position numbers, a part without one is a warning
+// part: seams.json
+partdim 0.3
+view F = look(from: z)
+balloon nozzle_1 in F
