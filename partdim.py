@@ -27,7 +27,7 @@ __all__ = ["Drawing", "EQUAL", "Frame", "Group", "Hole", "MESSAGES", "Message",
            "TextError", "VERSIONS", "centre", "decimals", "lookup", "on_sheet", "read",
            "say"]
 
-RELEASE = "0.3.5"           # of these modules, as in pyproject.toml
+RELEASE = "0.3.6"           # of these modules, as in pyproject.toml
 VERSIONS = ("0.1", "0.2")   # of the language, named in the first line
 SHEETS = ("workshop", "customer")
 UP = {"right": 0.0, "up": 90.0, "left": 180.0, "down": 270.0}
