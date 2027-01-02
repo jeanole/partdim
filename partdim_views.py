@@ -54,6 +54,7 @@ MEASURES = {
     "dia": rf"dia ({PLACE})(?: about ({PLACE}))?",
     "radius": rf"radius ({PLACE}) about ({PLACE})",
     "length": rf"({PLACE}) to ({PLACE})",
+    "overall": "overall",
 }
 # what a view may say in its brackets: name -> how it is read
 ARGUMENTS = {
@@ -410,16 +411,64 @@ def _dimension(d, rest, view):
     if kind == "dia":
         kind, about = "diameter", d.axis_of(places[1])
         places = places[:1]
+    ends = (_overall(d, name, side, view) if kind == "overall"
+            else [d.spot(o) for o in places])
     # what stands in brackets may name a standard's limit
     if text and re.search(r"(±|%%p|[+\-−]) *[0-9{]",
                           re.sub(r"\([^()]*\)", "", text)):
         raise TextError(rule="D29", code="tolerance_text", name=name)
     d.dimensions.append({
-        "name": name, "kind": kind, "points": [d.spot(o) for o in places],
+        "name": name, "kind": "length" if kind == "overall" else kind,
+        "points": ends,
         "about": about, "side": side, "ref": bool(ref), "view": view,
         "text": x.fill(text[1:-1], d.values) if text else ""})
     if nominal is not None:
         d.dimensions[-1] |= {"nominal": nominal, "within": within}
+    if kind == "overall":
+        d.dimensions[-1]["overall"] = True
+
+
+def _overall(d, name: str, side: str | None, view: str) -> list:
+    """The two ends of the whole body along the direction a side implies,
+    left or lower one first. They lie on the faces of its box, which the host
+    hands over: along another direction than the box it says nothing true."""
+    if side not in SIDES:
+        raise TextError(code="overall_side", name=name)
+    if "box" not in d.form:
+        raise TextError(rule="D21", code="missing", what="overall", data="box")
+    v = d.view(view)
+    if v["kind"] == "detail":
+        raise TextError(rule="D07", code="overall_detail", name=name, view=view)
+    cam = camera(d, v)
+    along = cam.right if side in ("above", "below") else cam.up
+    i = max(range(3), key=lambda k: abs(along[k]))
+    if abs(along[i]) < 1 - 1e-9:
+        raise TextError(rule="D28", code="overall_aslant", name=name, view=view)
+    low, high = d.form["box"]
+    if cam.turned:                      # true only along the axis of the turn
+        if abs(_dot(along, cam.turned.axis)) < 1 - 1e-9:
+            raise cam.turned.apart(name)
+        base = cam.turned.origin
+    else:                               # on the side the dimension stands
+        base = [(a + b) / 2 for a, b in zip(low, high)]
+        out = {"above": cam.up, "below": [-c for c in cam.up],
+               "right": cam.right, "left": [-c for c in cam.right]}[side]
+        far = sum(abs(c) * (b - a) / 2 for c, a, b in zip(out, low, high))
+        base = [a + far * c for a, c in zip(base, out)]
+    ends = [tuple(box[k] if k == i else base[k] + 0.0 for k in range(3))
+            for box in (low, high)]
+    return ends if along[i] > 0 else ends[::-1]
+
+
+def _box(given) -> list:
+    """The box round the whole body, checked: its lowest and highest
+    corner."""
+    if not isinstance(given, (list, tuple)) or len(given) != 2:
+        raise partdim.wrong('"box" is two points, the lowest and the highest')
+    low, high = (partdim.numbers(p, '"box"', 3) for p in given)
+    if any(a > b for a, b in zip(low, high)):
+        raise partdim.wrong('"box" is two points, the lowest and the highest')
+    return [low, high]
 
 
 def _hole(d, frame: str) -> tuple:
@@ -437,7 +486,7 @@ def _hole(d, frame: str) -> tuple:
             answer = partdim.read(
                 f"partdim 0.2\ndim hole {frame}\ndim all_like_it: dia {frame}",
                 frames={frame: d.frames[frame]},
-                **{k: v for k, v in d.form.items() if k != "cylinders"})
+                **{k: v for k, v in d.form.items() if k not in ("cylinders", "box")})
         except PartError as e:
             raise TextError(rule=e.rule, code=e.code,
                             **e.params) from None
@@ -1108,7 +1157,9 @@ def read(text: str, values: dict, frames: dict | None = None,
                     these perhaps with ``"nominal"``, the size to print
     ``form``        what ``hole`` reads: ``profile``, ``holes``, ``threads``
                     and ``unread`` of 0.2, or only ``cylinders``, the round
-                    faces as ``partup inspect`` lists them
+                    faces as ``partup inspect`` lists them. What ``overall``
+                    measures: ``box``, the lowest and the highest corner of
+                    the box round the whole body, along x, y and z
     ``extras``      what the host can add by itself, kind (:data:`KINDS`) ->
                     names. ``extra`` of the result has those it is to add,
                     ``balloons`` and ``welds`` those the text writes itself;
@@ -1123,7 +1174,11 @@ def read(text: str, values: dict, frames: dict | None = None,
     d = Sheet(partdim._values(values), _frames(frames or {}), sheet)
     d.points = {n: _three(p, f'the point "{n}"')
                 for n, p in (points or {}).items()}
-    d.form = form or {}
+    d.form = dict(form or {})
+    if d.form.get("box") is not None:
+        d.form["box"] = _box(d.form["box"])
+    else:
+        d.form.pop("box", None)
     d.offered = _extras(extras)
     d.extra = {kind: [] for kind in d.offered or ()}
     for name, t in (tolerances or {}).items():

@@ -1,0 +1,6 @@
+// expect: error D28
+// rule: along another direction than its box the size of the body is not known
+// part: box.json
+partdim 0.3
+view F = look(from: front, turn: 30)
+dim width: overall below in F

@@ -754,3 +754,101 @@ def test_the_head_of_a_column_may_come_from_a_value():
     with pytest.raises(PartError) as e:
         heads("{b} | B")
     assert e.value.rule == "D02"
+
+
+BOX = {"box": [[-40, 0, 0], [40, 50, 60]]}
+
+
+def overall(view, side, more="", **given):
+    return views.read(
+        f"partdim 0.3\npoint P = [20, 0, 10]\npoint Q = [0, 20, 10]\n"
+        f"view F = {view}\ndim x: overall {side} in F\n{more}", {}, {},
+        **{"form": BOX, **given})
+
+
+@pytest.mark.parametrize("view, side, value, points", [
+    ("look(from: front)", "below", 80, [(-40, 25, 0), (40, 25, 0)]),
+    ("look(from: front)", "above", 80, [(-40, 25, 60), (40, 25, 60)]),
+    ("look(from: front)", "left", 60, [(-40, 25, 0), (-40, 25, 60)]),
+    ("look(from: back)", "below", 80, [(40, 25, 0), (-40, 25, 0)]),
+    ("look(from: back)", "right", 60, [(-40, 25, 0), (-40, 25, 60)]),
+    ("look(from: top)", "right", 50, [(40, 0, 30), (40, 50, 30)]),
+    ("section(from: left, through: P)", "below", 50,
+     [(0, 50, 0), (0, 0, 0)]),
+    # upright it still runs along z
+    ("look(from: front, turn: 30)", "left", 60, None),
+    # along the axis of the turn, and on it
+    ("section(from: front, through: P, about: z, to: Q)", "left", 60,
+     [(0, 0, 0), (0, 0, 60)])])
+def test_the_size_of_the_whole_body(view, side, value, points):
+    m, = overall(view, side).dimensions
+    assert (m["kind"], m["value"], m["overall"]) == ("length", value, True)
+    if points:
+        assert [tuple(round(c, 6) for c in p) for p in m["points"]] == [
+            tuple(map(float, p)) for p in points]
+
+
+@pytest.mark.parametrize("view, side, form, rule, code", [
+    ("look(from: front)", "", BOX, "D03", "overall_side"),
+    ("look(from: front)", "true", BOX, "D03", "overall_side"),
+    ("look(from: front)", "below", {}, "D21", "missing"),
+    ("look(from: front)", "below", {"box": None}, "D21", "missing"),
+    ("look(from: front, turn: 30)", "below", BOX, "D28", "overall_aslant"),
+    ("look(from: [1, 1, 1])", "left", BOX, "D28", "overall_aslant"),
+    ("section(from: front, through: P, about: z, to: Q)", "below", BOX,
+     "D28", "across_bend"),
+    ("look(from: front)", "below", {"box": [[0, 0, 0], [0, 5, 5]]},
+     "D07", "nothing"),
+    ("look(from: front)", "below", {"box": [[1, 0, 0], [0, 5, 5]]},
+     "D24", "data"),
+    ("look(from: front)", "below", {"box": [0, 1]}, "D24", "data"),
+    ("look(from: front)", "below", {"box": 5}, "D24", "data")])
+def test_what_is_refused_of_the_whole_body(view, side, form, rule, code):
+    with pytest.raises(PartError) as e:
+        overall(view, side, form=form)
+    assert (e.value.rule, e.value.code) == (rule, code)
+
+
+def test_the_whole_body_stands_in_no_detail():
+    with pytest.raises(PartError) as e:
+        overall("look(from: front)", "below", "view Z = detail(of: F, at: P, "
+                "d: 5)\ndim y: overall below in Z")
+    assert e.value.code == "overall_detail"
+
+
+def test_a_size_of_the_whole_body_is_a_dimension_like_others():
+    d = overall("look(from: front)", 'below nominal(81, within: 1) "B <>" ref',
+                "extra auto", extras={"overall": ["x", "y"]},
+                tolerances={"x": {"plus": 2, "minus": 2}})
+    m = d.dimensions[0]
+    assert (m["printed"], m["tolerance"]) == ("(B 81.0)",
+                                             {"plus": 2, "minus": 2})
+    assert d.extra == {"overall": ["y"]} and not d.warnings
+
+
+def test_the_box_disturbs_neither_a_hole_nor_version_0_2(tmp_path):
+    shape = {"profile": [[5, 0], [20, 0], [20, 10], [5, 10]],
+             "holes": [{"origin": [12, 0, 0], "axis": [0, 0, 1],
+                        "steps": [[0, 2, 10, 2]]}],
+             "frames": {"bolt": {"origin": [12, 0, 0], "axis": [0, 0, 1]}},
+             "box": [[-20, -20, 0], [20, 20, 10]]}
+    (tmp_path / "a.json").write_text(json.dumps(shape))
+    (tmp_path / "a.dim").write_text("partdim 0.2\nextra auto\n")
+    assert partdim_cli.main([str(tmp_path / "a.dim")]) == 0
+    (tmp_path / "a.dim").write_text(
+        "partdim 0.3\nview F = look(from: top)\ndim D: overall below in F\n"
+        "dim b: hole bolt in F\n")
+    assert partdim_cli.main([str(tmp_path / "a.dim")]) == 0
+
+
+@pytest.mark.parametrize("name, sides", [("bush", (50, 40)),
+                                         ("bracket", (80, 60))])
+def test_partup_gives_the_box_of_a_part(name, sides, tmp_path):
+    if not partdim_partup.program():
+        pytest.skip("PartUp is not installed")
+    (tmp_path / "a.dim").write_text(
+        "partdim 0.3\nview F = look(from: [0, -1, 0], up: z)\n"
+        "dim x1: overall below in F\ndim x2: overall left in F\n")
+    d = partdim_cli.read_views(tmp_path / "a.dim",
+                               DOCS.parent / f"examples/views/{name}.part")
+    assert [round(m["value"], 6) for m in d.dimensions] == list(sides)

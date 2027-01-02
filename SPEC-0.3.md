@@ -155,6 +155,7 @@ dim r: radius P about C in Z
 dim b: hole bolt in F
 dim w: angle P from Q to R in F
 dim h: A to B left nominal(h, within: 1) in F
+dim width: overall below in F
 axis A to B            axis A to B about M        axis ring(d: k) in F
 line thin A to B in F  line hidden A to B in F
 note "text" at P in F  finish P ra 0.8 "text" in Z
@@ -172,6 +173,13 @@ the round holes along that direction are counted, those as wide and as long.
 A side is `above`, `below`, `left`, `right`, or `true` for the real length of
 a straight that lies aslant. `ref` puts the number in brackets. `on workshop`
 or `on customer` limits a line to one sheet.
+
+`overall` is the size of the whole body from left to right (`above`, `below`) or from bottom to top (`left`, `right`);
+the side is needed. PartDim does not know the body: the host hands over the `box` round it, along x, y and z. In a view
+in which the side runs along none of these the size is refused (D28), in a detail too (D07), and without a box (D21). In
+a section it is the size of the whole body, not of what the cut leaves; in a bent one or one with `fold` only the size
+along the axis of the turn is true. One the text writes takes the place of the added one
+[of the same name](#what-the-program-adds).
 
 `nominal(VALUE, within: LENGTH)` prints a value in place of the measured size, for a table of a
 standard that rounds: 210 where the geometry gives 209.1. It stands after the side and before the
@@ -246,7 +254,8 @@ sheet.views, sheet.dimensions, sheet.notes, sheet.extra, sheet.warnings
 
 - `frames` are `{"origin", "axis"}`, perhaps with `"x"`; `points` are `[x, y, z]`, or `[r, z]` of the
   half section. Those of a part of an assembly have names with dots, `"nozzle_1.end_b"`; its values are an object, `{"nozzle_1": {"da": 60.3}}`. `form` is what `hole` reads: `profile`, `holes`, `threads`, `unread` as in 0.2, or
-  `cylinders`, the round faces as `partup inspect --json` lists them. For a `.part` file the command
+  `cylinders`, the round faces as `partup inspect --json` lists them, and for `overall` the `box`, its lowest and its highest corner,
+  `[[-40, 0, 0], [40, 50, 60]]`, in a JSON file the key `"box"`. For a `.part` file the command
   asks PartUp for it. There a frame for a hole is named as in 0.2, or placed by the text.
 - `extras` is what the host can add, `{"dims": ["nozzle_1.l"], "balloons": ["nozzle_1"]}`, in a JSON file the key
   `"extras"`. `sheet.extra` has the same kinds with the names to be added. The command lists them and adds nothing.
@@ -255,7 +264,9 @@ sheet.views, sheet.dimensions, sheet.notes, sheet.extra, sheet.warnings
   these, too, or they are missing.
 - A dimension has `name`, `kind` (`length`, `diameter`, `radius`, `angle`, `hole`), `value`, `printed`
   (without the tolerance), `points` (`[x, y, z]`), `about` (a point and a direction), `view`, `side`,
-  `ref`, `tolerance`, `text`, `line`, where it prints another size than the measured `value` also `nominal`, and for a hole `count` and `after`, what follows the diameter.
+  `ref`, `tolerance`, `text`, `line`, where it prints another size than the measured `value` also `nominal`, for a hole `count` and `after`, what follows the diameter, and for `overall` `overall`:
+  true. The `points` of such a one lie on the box, on the side where the dimension stands, in a bent or folded section on the
+  axis of the turn: not on an edge of the body. Its extension lines are for the program that draws to end.
 - A view has `name`, `kind`, `from` and `up`, or for a detail `of`, `at` and `dia`, and what its
   brackets say. `partdim_views.camera(sheet, view)` tells what is right, up and towards the viewer in
   it; its `flat(point)` is where a point lies in the view.

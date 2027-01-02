@@ -94,6 +94,7 @@ point NAME = [u, v] on xy(5)                 on a plane, a frame or place(…)
 frame NAME = place(origin: P, z: D, x: D)    a place with directions, as in Partdown
 let NAME = EXPRESSION                        a value of the text
 dim NAME: P to Q [above|below|left|right|true] in F   along the sheet; true: its real length
+dim NAME: overall above|below|left|right in F     the whole body, from its box
 dim NAME: dia P [about FRAME] in F           diameter about the z axis, or that of a frame
 dim NAME: radius P about Q in F
 dim NAME: angle P from Q to R in F           angle at P

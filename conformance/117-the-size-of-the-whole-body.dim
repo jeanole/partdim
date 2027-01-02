@@ -1,0 +1,13 @@
+// expect: ok
+// shows: width | length | 80 | 80.0
+// shows: height | length | 60 | 60.0
+// shows: depth | length | 50 | 50.0
+// warnings: 0
+// rule: the size of the whole body along a side of a view
+// part: box.json
+partdim 0.3
+view F = look(from: front)
+view L = look(from: left, beside: F)
+dim width: overall below in F
+dim height: overall left in F
+dim depth: overall above in L
